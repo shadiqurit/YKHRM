@@ -1,0 +1,11 @@
+-- ১. সব টেস্ট ডাটা মুছে ফেলা (FINAL + TEMP সব)
+TRUNCATE TABLE HRM.EMP_SERVICE_BENEFIT;
+
+-- ২. Sequence আবার 1 থেকে শুরু করা (সব Oracle ভার্সনে কাজ করবে)
+DROP SEQUENCE HRM.SEQ_EMP_SERVICE_BENEFIT;
+
+CREATE SEQUENCE HRM.SEQ_EMP_SERVICE_BENEFIT
+    START WITH 1
+    INCREMENT BY 1
+    NOCACHE
+    NOCYCLE;

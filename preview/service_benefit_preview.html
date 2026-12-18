@@ -3,13 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Service Benefit Sheet — Preview</title>
-  <style>
-    body { margin: 16px; background: #f3f4f6; }
-    .sb-toolbar { margin: 0 0 14px 0; display: flex; gap: 10px; align-items: center; }
+  <title>Service Benefit Sheet — Print Preview</title>
+  <style id="sb-report-style">
+    body { margin: 16px; background: #e5e7eb; }
+    .sb-toolbar { max-width: 1120px; margin: 0 auto 14px auto; display: flex; gap: 10px; align-items: center; }
     .sb-btn-print { background: #1d4ed8; color: #fff; border: none; padding: 7px 16px; font-size: 13px; font-weight: 600; border-radius: 4px; cursor: pointer; }
     .sb-btn-print:hover { background: #1e40af; }
-    .sb-sheet { font-family: Arial, Helvetica, sans-serif; color: #000; background: #fff; padding: 14px 18px; margin-bottom: 24px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+    .sb-btn-preview { background: #0f766e; color: #fff; border: none; padding: 7px 16px; font-size: 13px; font-weight: 600; border-radius: 4px; cursor: pointer; }
+    .sb-btn-preview:hover { background: #115e59; }
+    .sb-sheet { font-family: Arial, Helvetica, sans-serif; color: #000; background: #fff; padding: 18px 22px; max-width: 1120px; min-height: 185mm; margin: 0 auto 24px auto; box-shadow: 0 2px 8px rgba(0,0,0,0.12); display: flex; flex-direction: column; box-sizing: border-box; }
     .sb-sheet-break { page-break-before: always; break-before: page; }
     .sb-header { text-align: center; margin-bottom: 14px; line-height: 1.35; }
     .sb-company { font-size: 15px; font-weight: 700; }
@@ -24,27 +26,29 @@
     .sb-table td.sb-bold { font-weight: 700; }
     .sb-table tr.sb-total-row td { border-top: 2px solid #000; font-weight: 700; height: 28px; }
     .sb-sig-cell { min-width: 95px; }
-    .sb-footer { display: flex; justify-content: space-between; margin: 56px 36px 8px 36px; }
+    .sb-footer { display: flex; justify-content: space-between; margin: auto 36px 8px 36px; padding-top: 44px; page-break-inside: avoid; break-inside: avoid; }
     .sb-sig-block { width: 150px; text-align: left; }
     .sb-sig-line { border-top: 1px solid #000; padding-top: 4px; font-size: 12px; font-weight: 700; }
     @media print {
       @page { size: A4 landscape; margin: 10mm; }
       .no-print { display: none !important; }
       body { margin: 0; background: #fff; }
-      .sb-sheet { padding: 0; margin: 0; box-shadow: none; }
+      .sb-sheet { padding: 0; margin: 0; box-shadow: none; min-height: 185mm; }
     }
   </style>
 </head>
 <body>
   <div class="sb-toolbar no-print">
+    <button type="button" class="sb-btn-preview" onclick="sbOpenPrintPreview(false);">Print Preview</button>
     <button type="button" class="sb-btn-print" onclick="window.print();">Print Service Benefit Sheet</button>
   </div>
+  <div id="sb-print-area">
 
   <div class="sb-sheet">
     <div class="sb-header">
       <div class="sb-company">Y. K. Knitwear Limited</div>
       <div class="sb-title">Service Benefit Sheet</div>
-      <div class="sb-period">Period : As on 14/12/2026</div>
+      <div class="sb-period">Period : As on 14-DEC-2026</div>
     </div>
     <div class="sb-section-label">Section : IRON</div>
     <table class="sb-table">
@@ -71,8 +75,8 @@
           <td class="sb-bold">1</td>
           <td class="sb-bold">4055</td>
           <td class="sb-left">Md. Karim<br/>Iron Operator</td>
-          <td>1-May-23</td>
-          <td>14-Dec-26</td>
+          <td>01-MAY-2023</td>
+          <td>14-DEC-2026</td>
           <td>3</td>
           <td>14,500</td>
           <td>8,033</td>
@@ -87,8 +91,8 @@
           <td class="sb-bold">2</td>
           <td class="sb-bold">4056</td>
           <td class="sb-left">Salma Khatun<br/>Iron Operator</td>
-          <td>1-Jun-21</td>
-          <td>14-Dec-26</td>
+          <td>01-JUN-2021</td>
+          <td>14-DEC-2026</td>
           <td>5</td>
           <td>15,600</td>
           <td>8,767</td>
@@ -103,8 +107,8 @@
           <td class="sb-bold">3</td>
           <td class="sb-bold">4057</td>
           <td class="sb-left">Rafiqul Islam</td>
-          <td>14-Mar-15</td>
-          <td>14-Dec-26</td>
+          <td>14-MAR-2015</td>
+          <td>14-DEC-2026</td>
           <td>11</td>
           <td>23,500</td>
           <td>14,033</td>
@@ -140,5 +144,21 @@
       <div class="sb-sig-block"><div class="sb-sig-line">Managing Director</div></div>
     </div>
   </div>
+  </div>
+  <script>
+    function sbOpenPrintPreview(autoPrint) {
+      var area = document.getElementById("sb-print-area");
+      var styleEl = document.getElementById("sb-report-style");
+      var w = window.open("", "_blank", "width=1200,height=800");
+      w.document.open();
+      w.document.write("<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><title>Service Benefit Sheet - Print Preview</title>");
+      w.document.write("<style>" + styleEl.innerHTML + "</style></head><body>");
+      w.document.write("<div class=\"sb-toolbar no-print\"><button type=\"button\" class=\"sb-btn-print\" onclick=\"window.print();\">Print Now</button><button type=\"button\" class=\"sb-btn-preview\" onclick=\"window.close();\">Close</button></div>");
+      w.document.write(area.innerHTML);
+      w.document.write("</body></html>");
+      w.document.close();
+      if (autoPrint) { w.focus(); setTimeout(function(){ w.print(); }, 250); }
+    }
+  </script>
 </body>
 </html>

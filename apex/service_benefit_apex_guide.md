@@ -45,7 +45,7 @@ DECLARE
     v_skipped     NUMBER;
 BEGIN
     HRM.PKG_SERVICE_BENEFIT.process_temp (
-        p_calc_date     => TO_DATE (:P100_TEMP_DATE, :APP_NLS_DATE_FORMAT),
+        p_calc_date     => TO_DATE (:P100_TEMP_DATE, 'DD-MON-YYYY'),
         p_dpt_id        => :P100_DPT_ID,
         p_ended_status  => :P100_ENDED_STATUS,
         p_emp_id        => :P100_EMP_ID,
@@ -115,6 +115,7 @@ SELECT END_NO,
 ```
 
 ### Region B — Processed Records (`TEMP` & `FINAL` Interactive Report)
+Include an `ACTIONS` column (set its column attribute **Escape special characters = Off** in APEX):
 ```sql
 SELECT SB_ID,
        RECORD_TYPE,
@@ -141,7 +142,22 @@ SELECT SB_ID,
        FINALIZED_BY,
        PAID_DATE,
        PAID_BY,
-       REMARKS
+       REMARKS,
+       CASE
+           WHEN RECORD_TYPE = 'TEMP' AND IS_ENDED = 'Y' THEN
+               '<button type="button" class="t-Button t-Button--tiny t-Button--success" '
+               || 'onclick="apex.confirm(''Final submit? Cannot delete later.'', {request:''FINALIZE_ROW'', set:{''P100_ACTION_SB_ID'':''' || SB_ID || '''}});">Final Submit</button> '
+               || '<button type="button" class="t-Button t-Button--tiny t-Button--danger" '
+               || 'onclick="apex.confirm(''Delete this temp row?'', {request:''DELETE_ROW'', set:{''P100_ACTION_SB_ID'':''' || SB_ID || '''}});">Delete</button>'
+           WHEN RECORD_TYPE = 'TEMP' AND IS_ENDED = 'N' THEN
+               '<button type="button" class="t-Button t-Button--tiny t-Button--danger" '
+               || 'onclick="apex.confirm(''Delete this temp row?'', {request:''DELETE_ROW'', set:{''P100_ACTION_SB_ID'':''' || SB_ID || '''}});">Delete</button>'
+           WHEN RECORD_TYPE = 'FINAL' AND BENEFIT_STATUS = 'FINAL' THEN
+               '<button type="button" class="t-Button t-Button--tiny t-Button--hot" '
+               || 'onclick="apex.confirm(''Mark this record as PAID?'', {request:''MARK_PAID_ROW'', set:{''P100_ACTION_SB_ID'':''' || SB_ID || '''}});">Mark Paid</button>'
+           ELSE
+               '<span class="u-success-text">Paid</span>'
+       END AS ACTIONS
   FROM HRM.V_EMP_SERVICE_BENEFIT
  WHERE (:P100_DPT_ID       IS NULL OR DPT_ID = :P100_DPT_ID)
    AND (:P100_ENDED_STATUS IS NULL OR ENDED_STATUS = :P100_ENDED_STATUS)
@@ -149,26 +165,35 @@ SELECT SB_ID,
  ORDER BY RECORD_TYPE DESC, LAST_WORKING_DAY DESC, SEC_NAME, EMP_CODE
 ```
 
-### Row-Level Workflow Processes (using `:P100_ACTION_SB_ID`)
+### Row-Level Workflow Processes (Processing Tab → Create 3 PL/SQL Processes)
+Set **Value Protected = Off** on hidden item `P100_ACTION_SB_ID`, then create 3 Page Processes with Server-side Condition **Request = Value**:
+
+1. **Process Name:** `Finalize Row` | **Condition:** Request = `FINALIZE_ROW`
 ```plsql
--- Finalize a TEMP row (only succeeds if employee is in EMP_ENDED)
 BEGIN
     HRM.PKG_SERVICE_BENEFIT.finalize_temp (
         p_sb_id => :P100_ACTION_SB_ID,
         p_user  => :APP_USER);
+    apex_application.g_print_success_message := 'Record final submitted and locked.';
 END;
+```
 
--- Delete a TEMP row (FINAL rows are blocked both here and by DB trigger)
+2. **Process Name:** `Delete Temp Row` | **Condition:** Request = `DELETE_ROW`
+```plsql
 BEGIN
     HRM.PKG_SERVICE_BENEFIT.delete_temp (
         p_sb_id => :P100_ACTION_SB_ID);
+    apex_application.g_print_success_message := 'Temporary record deleted.';
 END;
+```
 
--- Mark a FINAL row as PAID
+3. **Process Name:** `Mark Paid Row` | **Condition:** Request = `MARK_PAID_ROW`
+```plsql
 BEGIN
     HRM.PKG_SERVICE_BENEFIT.mark_paid (
         p_sb_id => :P100_ACTION_SB_ID,
         p_user  => :APP_USER);
+    apex_application.g_print_success_message := 'Record marked as PAID.';
 END;
 ```
 
@@ -177,16 +202,19 @@ END;
 ## 3. APEX Page 2 — Date-Wise Service Benefit Sheet (PL/SQL Dynamic Content, Page `101`)
 
 ### Filter Region Items (give the filter region CSS class `no-print`)
-- `P101_FROM_DATE` — Date Picker (`Termination Date From` — for Final / Eligible date-wise report)
-- `P101_TO_DATE` — Date Picker (`Termination Date To` — for Final / Eligible date-wise report)
-- `P101_TEMP_DATE` — Date Picker (`Temporary Last Date` — used when Report Mode = `TEMP`)
-- `P101_DPT_ID` — Select List (`Section`, optional)
-- `P101_ENDED_STATUS` — Select List (`Ended Status`, optional)
+- `P101_RECORD_TYPE` — Select List (`Report Type`, default `FINAL`, Display Null = `No`):
+  - `Final Report (Final Submitted)` → `FINAL`
+  - `Temporary Report (All Temporary)` → `TEMP`
+  - `Ended / Terminated (Not Finalized)` → `ELIGIBLE`
+- `P101_DPT_ID` — Select List (`Section`, Display Null = `Yes`, Null Display Value = `- All Sections -`):
+  ```sql
+  SELECT SEC_NAME d, SEC_ID r
+    FROM HRM.PR_SECTION
+   ORDER BY SEC_NAME
+  ```
+- `P101_FROM_DATE` — Date Picker (`From Date`, optional — leave blank to show all dates)
+- `P101_TO_DATE` — Date Picker (`To Date`, optional — leave blank to show all dates)
 - `P101_EMP_ID` — Popup LOV (`Employee`, optional)
-- `P101_RECORD_TYPE` — Select List (`Report Mode`, default `FINAL`):
-  - `Final Submitted (Ended / Terminated)` → `FINAL`
-  - `Temporary / Test Calculation` → `TEMP`
-  - `Eligible Preview (Ended — Not Yet Finalized)` → `ELIGIBLE`
 
 ### Region: Date-Wise Service Benefit Sheet
 - **Region Type:** `PL/SQL Dynamic Content` (Classic)
@@ -194,13 +222,11 @@ END;
 ```plsql
 BEGIN
     HRM.PKG_SERVICE_BENEFIT.render_report (
-        p_from_date    => TO_DATE (:P101_FROM_DATE, :APP_NLS_DATE_FORMAT),
-        p_to_date      => TO_DATE (:P101_TO_DATE,   :APP_NLS_DATE_FORMAT),
-        p_temp_date    => TO_DATE (:P101_TEMP_DATE, :APP_NLS_DATE_FORMAT),
-        p_dpt_id       => :P101_DPT_ID,
-        p_ended_status => :P101_ENDED_STATUS,
-        p_emp_id       => :P101_EMP_ID,
-        p_record_type  => NVL (:P101_RECORD_TYPE, 'FINAL'));
+        p_from_date   => TO_DATE (:P101_FROM_DATE, 'DD-MON-YYYY'),
+        p_to_date     => TO_DATE (:P101_TO_DATE,   'DD-MON-YYYY'),
+        p_dpt_id      => :P101_DPT_ID,
+        p_emp_id      => :P101_EMP_ID,
+        p_record_type => NVL (:P101_RECORD_TYPE, 'FINAL'));
 END;
 ```
 

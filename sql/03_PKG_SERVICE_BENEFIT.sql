@@ -67,12 +67,9 @@ AS
         p_user     IN VARCHAR2 DEFAULT NULL);
 
     -- Date-wise PL/SQL Dynamic Content report (p_record_type: 'FINAL', 'TEMP', or 'ELIGIBLE')
-    -- FINAL / ELIGIBLE: filter date-wise by Termination Date (p_from_date .. p_to_date)
-    -- TEMP            : filter by Temporary Last Date (p_temp_date)
     PROCEDURE render_report (
         p_from_date      IN DATE DEFAULT NULL,
         p_to_date        IN DATE DEFAULT NULL,
-        p_temp_date      IN DATE DEFAULT NULL,
         p_dpt_id         IN NUMBER DEFAULT NULL,
         p_ended_status   IN VARCHAR2 DEFAULT NULL,
         p_emp_id         IN NUMBER DEFAULT NULL,
@@ -584,7 +581,6 @@ AS
     PROCEDURE render_report (
         p_from_date      IN DATE DEFAULT NULL,
         p_to_date        IN DATE DEFAULT NULL,
-        p_temp_date      IN DATE DEFAULT NULL,
         p_dpt_id         IN NUMBER DEFAULT NULL,
         p_ended_status   IN VARCHAR2 DEFAULT NULL,
         p_emp_id         IN NUMBER DEFAULT NULL,
@@ -600,13 +596,15 @@ AS
         PROCEDURE print_styles
         IS
         BEGIN
-            htp.p ('<style>');
+            htp.p ('<style id="sb-report-style">');
             htp.p ('  .sb-toolbar { margin: 0 0 14px 0; display: flex; gap: 10px; align-items: center; }');
             htp.p ('  .sb-btn-print { background: #1d4ed8; color: #fff; border: none; padding: 7px 16px; font-size: 13px; font-weight: 600; border-radius: 4px; cursor: pointer; }');
             htp.p ('  .sb-btn-print:hover { background: #1e40af; }');
+            htp.p ('  .sb-btn-preview { background: #0f766e; color: #fff; border: none; padding: 7px 16px; font-size: 13px; font-weight: 600; border-radius: 4px; cursor: pointer; }');
+            htp.p ('  .sb-btn-preview:hover { background: #115e59; }');
             htp.p ('  .sb-badge-temp { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; padding: 4px 10px; font-size: 12px; font-weight: 700; border-radius: 4px; }');
             htp.p ('  .sb-temp-note { text-align: center; color: #b45309; font-size: 12px; font-weight: 700; margin-bottom: 6px; letter-spacing: 0.4px; }');
-            htp.p ('  .sb-sheet { font-family: Arial, Helvetica, sans-serif; color: #000; background: #fff; padding: 14px 18px; margin-bottom: 24px; }');
+            htp.p ('  .sb-sheet { font-family: Arial, Helvetica, sans-serif; color: #000; background: #fff; padding: 14px 18px; margin-bottom: 24px; display: flex; flex-direction: column; min-height: 185mm; box-sizing: border-box; }');
             htp.p ('  .sb-sheet-break { page-break-before: always; break-before: page; }');
             htp.p ('  .sb-header { text-align: center; margin-bottom: 14px; line-height: 1.35; }');
             htp.p ('  .sb-company { font-size: 15px; font-weight: 700; }');
@@ -621,7 +619,7 @@ AS
             htp.p ('  .sb-table td.sb-bold { font-weight: 700; }');
             htp.p ('  .sb-table tr.sb-total-row td { border-top: 2px solid #000; font-weight: 700; height: 28px; }');
             htp.p ('  .sb-sig-cell { min-width: 95px; }');
-            htp.p ('  .sb-footer { display: flex; justify-content: space-between; margin: 56px 36px 8px 36px; }');
+            htp.p ('  .sb-footer { display: flex; justify-content: space-between; margin: auto 36px 8px 36px; padding-top: 44px; page-break-inside: avoid; break-inside: avoid; }');
             htp.p ('  .sb-sig-block { width: 150px; text-align: left; }');
             htp.p ('  .sb-sig-line { border-top: 1px solid #000; padding-top: 4px; font-size: 12px; font-weight: 700; }');
             htp.p ('  .sb-empty { padding: 28px; text-align: center; font-family: Arial, sans-serif; color: #555; border: 1px dashed #bbb; background: #fafafa; }');
@@ -629,9 +627,27 @@ AS
             htp.p ('    @page { size: A4 landscape; margin: 10mm; }');
             htp.p ('    .no-print, .t-Header, .t-Body-nav, .t-Footer, .t-BreadcrumbRegion, .t-Region-header { display: none !important; }');
             htp.p ('    body, .t-Body-main, .t-Body-content, .t-Region-body { margin: 0 !important; padding: 0 !important; background: #fff !important; }');
-            htp.p ('    .sb-sheet { padding: 0; margin: 0; }');
+            htp.p ('    .sb-sheet { padding: 0; margin: 0; min-height: 185mm; }');
             htp.p ('  }');
             htp.p ('</style>');
+            htp.p ('<script>');
+            htp.p ('  function sbOpenPrintPreview(autoPrint) {');
+            htp.p ('    var area = document.getElementById("sb-print-area");');
+            htp.p ('    var styleEl = document.getElementById("sb-report-style");');
+            htp.p ('    if (!area) { window.print(); return; }');
+            htp.p ('    var w = window.open("", "_blank", "width=1200,height=800");');
+            htp.p ('    w.document.open();');
+            htp.p ('    w.document.write("<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><title>Service Benefit Sheet - Print Preview</title>");');
+            htp.p ('    if (styleEl) { w.document.write("<style>" + styleEl.innerHTML + "</style>"); }');
+            htp.p ('    w.document.write("<style>body{margin:16px;background:#e5e7eb;} .sb-sheet{box-shadow:0 2px 8px rgba(0,0,0,0.12);max-width:1120px;margin:0 auto 24px auto;} .sb-pv-bar{max-width:1120px;margin:0 auto 12px auto;display:flex;gap:8px;} @media print{body{margin:0;background:#fff;} .sb-sheet{box-shadow:none;max-width:none;margin:0;}}</style>");');
+            htp.p ('    w.document.write("</head><body>");');
+            htp.p ('    w.document.write("<div class=\"sb-pv-bar no-print\"><button type=\"button\" class=\"sb-btn-print\" onclick=\"window.print();\">Print Now</button><button type=\"button\" class=\"sb-btn-preview\" onclick=\"window.close();\">Close</button></div>");');
+            htp.p ('    w.document.write(area.innerHTML);');
+            htp.p ('    w.document.write("</body></html>");');
+            htp.p ('    w.document.close();');
+            htp.p ('    if (autoPrint) { w.focus(); setTimeout(function(){ w.print(); }, 250); }');
+            htp.p ('  }');
+            htp.p ('</script>');
         END print_styles;
 
         PROCEDURE open_section_sheet (
@@ -709,8 +725,8 @@ AS
                               ''
                       END
                    || '</td>');
-            htp.p ('        <td>' || TO_CHAR (p_joining_date, 'FMDD-Mon-RR') || '</td>');
-            htp.p ('        <td>' || TO_CHAR (p_lwd, 'FMDD-Mon-RR') || '</td>');
+            htp.p ('        <td>' || TO_CHAR (p_joining_date, 'DD-MON-YYYY') || '</td>');
+            htp.p ('        <td>' || TO_CHAR (p_lwd, 'DD-MON-YYYY') || '</td>');
             htp.p ('        <td>' || p_service_years || '</td>');
             htp.p ('        <td>' || TO_CHAR (p_agross, 'FM999,999,990') || '</td>');
             htp.p ('        <td>' || TO_CHAR (p_abasic, 'FM999,999,990') || '</td>');
@@ -755,23 +771,20 @@ AS
             htp.p ('</div>');
         END close_section_sheet;
     BEGIN
-        IF v_mode = 'TEMP'
+        IF p_from_date IS NOT NULL AND p_to_date IS NOT NULL AND TRUNC (p_from_date) != TRUNC (p_to_date)
         THEN
             v_period_label :=
-                'Period : As on ' || TO_CHAR (COALESCE (p_temp_date, SYSDATE), 'DD/MM/YYYY');
-        ELSIF p_from_date IS NOT NULL AND p_to_date IS NOT NULL AND TRUNC (p_from_date) != TRUNC (p_to_date)
-        THEN
-            v_period_label :=
-                'Period : ' || TO_CHAR (p_from_date, 'DD/MM/YYYY') || ' to ' || TO_CHAR (p_to_date, 'DD/MM/YYYY');
+                'Period : ' || TO_CHAR (p_from_date, 'DD-MON-YYYY') || ' to ' || TO_CHAR (p_to_date, 'DD-MON-YYYY');
         ELSE
             v_period_label :=
-                'Period : As on ' || TO_CHAR (COALESCE (p_to_date, p_from_date, p_temp_date, SYSDATE), 'DD/MM/YYYY');
+                'Period : As on ' || TO_CHAR (COALESCE (p_to_date, p_from_date, SYSDATE), 'DD-MON-YYYY');
         END IF;
 
         print_styles;
 
         htp.p ('<div class="sb-toolbar no-print">');
-        htp.p ('  <button type="button" class="sb-btn-print" onclick="window.print();">Print Service Benefit Sheet</button>');
+        htp.p ('  <button type="button" class="sb-btn-preview" onclick="sbOpenPrintPreview(false);">Print Preview</button>');
+        htp.p ('  <button type="button" class="sb-btn-print" onclick="sbOpenPrintPreview(true);">Print Service Benefit Sheet</button>');
         IF v_mode = 'TEMP'
         THEN
             htp.p ('  <span class="sb-badge-temp">TEMPORARY / TEST CALCULATION</span>');
@@ -780,6 +793,7 @@ AS
             htp.p ('  <span class="sb-badge-temp">PREVIEW (Ended / Terminated — Not Yet Final Submitted)</span>');
         END IF;
         htp.p ('</div>');
+        htp.p ('<div id="sb-print-area">');
 
         IF v_mode = 'ELIGIBLE'
         THEN
@@ -853,10 +867,8 @@ AS
                 SELECT DISTINCT DPT_ID, NVL (SEC_NAME, 'N/A') AS SEC_NAME
                   FROM HRM.V_EMP_SERVICE_BENEFIT
                  WHERE RECORD_TYPE = v_mode
-                   AND (   (v_mode = 'TEMP' AND (p_temp_date IS NULL OR TRUNC (LAST_WORKING_DAY) = TRUNC (p_temp_date)))
-                        OR (v_mode != 'TEMP'
-                            AND (p_from_date IS NULL OR TRUNC (LAST_WORKING_DAY) >= TRUNC (p_from_date))
-                            AND (p_to_date IS NULL OR TRUNC (LAST_WORKING_DAY) <= TRUNC (p_to_date))))
+                   AND (p_from_date IS NULL OR TRUNC (LAST_WORKING_DAY) >= TRUNC (p_from_date))
+                   AND (p_to_date IS NULL OR TRUNC (LAST_WORKING_DAY) <= TRUNC (p_to_date))
                    AND (p_dpt_id IS NULL OR DPT_ID = p_dpt_id)
                    AND (p_ended_status IS NULL OR ENDED_STATUS = p_ended_status)
                    AND (p_emp_id IS NULL OR EMP_ID = p_emp_id)
@@ -887,10 +899,8 @@ AS
                       FROM HRM.V_EMP_SERVICE_BENEFIT
                      WHERE RECORD_TYPE = v_mode
                        AND NVL (DPT_ID, -1) = NVL (sec.DPT_ID, -1)
-                       AND (   (v_mode = 'TEMP' AND (p_temp_date IS NULL OR TRUNC (LAST_WORKING_DAY) = TRUNC (p_temp_date)))
-                            OR (v_mode != 'TEMP'
-                                AND (p_from_date IS NULL OR TRUNC (LAST_WORKING_DAY) >= TRUNC (p_from_date))
-                                AND (p_to_date IS NULL OR TRUNC (LAST_WORKING_DAY) <= TRUNC (p_to_date))))
+                       AND (p_from_date IS NULL OR TRUNC (LAST_WORKING_DAY) >= TRUNC (p_from_date))
+                       AND (p_to_date IS NULL OR TRUNC (LAST_WORKING_DAY) <= TRUNC (p_to_date))
                        AND (p_ended_status IS NULL OR ENDED_STATUS = p_ended_status)
                        AND (p_emp_id IS NULL OR EMP_ID = p_emp_id)
                      ORDER BY LAST_WORKING_DAY ASC, EMP_CODE ASC
@@ -925,6 +935,8 @@ AS
         THEN
             htp.p ('<div class="sb-empty">No service benefit records found for the selected date range and filters.</div>');
         END IF;
+
+        htp.p ('</div>');
     END render_report;
 END PKG_SERVICE_BENEFIT;
 /
