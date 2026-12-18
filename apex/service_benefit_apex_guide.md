@@ -11,9 +11,9 @@
 ## 2. APEX Page 1 — Service Benefit Process & Tracking (Page `100`)
 
 ### Filter & Parameter Items
-- `P100_FROM_DATE` — Date Picker (`Last Working Day From` — for Final Submit)
-- `P100_TO_DATE` — Date Picker (`Last Working Day To` — for Final Submit)
-- `P100_CALC_DATE` — Date Picker (`Test / Assumed Date`, default `SYSDATE` — for Temporary Calculation)
+- `P100_TEMP_DATE` — Date Picker (`Temporary Last Date`, **no default / optional**):
+  - **When filled**: Temporary calculation runs **ONLY for Active employees** (not in `EMP_ENDED`).
+  - **When left blank**: Calculation runs **ONLY for Inactive / Ended employees** (in `EMP_ENDED`).
 - `P100_DPT_ID` — Select List (`Section`):
   ```sql
   SELECT SEC_NAME d, SEC_ID r
@@ -34,18 +34,20 @@
    ORDER BY EMP_CODE
   ```
 - `P100_ACTION_SB_ID` — Hidden item (for row-level Final Submit / Delete Temp / Mark Paid actions).
-- `P100_PAID_DATE` — Date Picker (default `SYSDATE`).
 
 ### Button 1: `BTN_TEMP_CALC` ("Temporary Calculation (Test)")
-Works even if the employee's job has **NOT** ended yet. Creates/updates `RECORD_TYPE = 'TEMP'` rows that can be deleted anytime.
+- If `P100_TEMP_DATE` is entered → calculates **ONLY Active employees** (not in `EMP_ENDED`) using `P100_TEMP_DATE`.
+- If `P100_TEMP_DATE` is blank → calculates **ONLY Inactive / Ended employees** (in `EMP_ENDED`) using their real `ENDED_DATE`.
+- Active employees can **never** be Final Submitted.
 ```plsql
 DECLARE
     v_processed   NUMBER;
     v_skipped     NUMBER;
 BEGIN
     HRM.PKG_SERVICE_BENEFIT.process_temp (
-        p_calc_date     => NVL (TO_DATE (:P100_CALC_DATE, :APP_NLS_DATE_FORMAT), SYSDATE),
+        p_calc_date     => TO_DATE (:P100_TEMP_DATE, :APP_NLS_DATE_FORMAT),
         p_dpt_id        => :P100_DPT_ID,
+        p_ended_status  => :P100_ENDED_STATUS,
         p_emp_id        => :P100_EMP_ID,
         p_user          => :APP_USER,
         p_processed_cnt => v_processed,
@@ -64,8 +66,6 @@ DECLARE
     v_skipped     NUMBER;
 BEGIN
     HRM.PKG_SERVICE_BENEFIT.process_final (
-        p_from_date     => TO_DATE (:P100_FROM_DATE, :APP_NLS_DATE_FORMAT),
-        p_to_date       => TO_DATE (:P100_TO_DATE,   :APP_NLS_DATE_FORMAT),
         p_dpt_id        => :P100_DPT_ID,
         p_ended_status  => :P100_ENDED_STATUS,
         p_emp_id        => :P100_EMP_ID,
@@ -108,11 +108,9 @@ SELECT END_NO,
        STAMP_AMT,
        PAYABLE_AMT
   FROM HRM.V_EMP_SERVICE_BENEFIT_ELIGIBLE
- WHERE (:P100_FROM_DATE IS NULL OR TRUNC (LAST_WORKING_DAY) >= TO_DATE (:P100_FROM_DATE, :APP_NLS_DATE_FORMAT))
-   AND (:P100_TO_DATE   IS NULL OR TRUNC (LAST_WORKING_DAY) <= TO_DATE (:P100_TO_DATE,   :APP_NLS_DATE_FORMAT))
-   AND (:P100_DPT_ID    IS NULL OR DPT_ID = :P100_DPT_ID)
+ WHERE (:P100_DPT_ID       IS NULL OR DPT_ID = :P100_DPT_ID)
    AND (:P100_ENDED_STATUS IS NULL OR ENDED_STATUS = :P100_ENDED_STATUS)
-   AND (:P100_EMP_ID    IS NULL OR EMP_ID = :P100_EMP_ID)
+   AND (:P100_EMP_ID       IS NULL OR EMP_ID = :P100_EMP_ID)
  ORDER BY LAST_WORKING_DAY DESC, SEC_NAME, EMP_CODE
 ```
 
@@ -145,11 +143,9 @@ SELECT SB_ID,
        PAID_BY,
        REMARKS
   FROM HRM.V_EMP_SERVICE_BENEFIT
- WHERE (:P100_FROM_DATE IS NULL OR TRUNC (LAST_WORKING_DAY) >= TO_DATE (:P100_FROM_DATE, :APP_NLS_DATE_FORMAT))
-   AND (:P100_TO_DATE   IS NULL OR TRUNC (LAST_WORKING_DAY) <= TO_DATE (:P100_TO_DATE,   :APP_NLS_DATE_FORMAT))
-   AND (:P100_DPT_ID    IS NULL OR DPT_ID = :P100_DPT_ID)
+ WHERE (:P100_DPT_ID       IS NULL OR DPT_ID = :P100_DPT_ID)
    AND (:P100_ENDED_STATUS IS NULL OR ENDED_STATUS = :P100_ENDED_STATUS)
-   AND (:P100_EMP_ID    IS NULL OR EMP_ID = :P100_EMP_ID)
+   AND (:P100_EMP_ID       IS NULL OR EMP_ID = :P100_EMP_ID)
  ORDER BY RECORD_TYPE DESC, LAST_WORKING_DAY DESC, SEC_NAME, EMP_CODE
 ```
 
@@ -171,9 +167,8 @@ END;
 -- Mark a FINAL row as PAID
 BEGIN
     HRM.PKG_SERVICE_BENEFIT.mark_paid (
-        p_sb_id     => :P100_ACTION_SB_ID,
-        p_paid_date => NVL (TO_DATE (:P100_PAID_DATE, :APP_NLS_DATE_FORMAT), SYSDATE),
-        p_user      => :APP_USER);
+        p_sb_id => :P100_ACTION_SB_ID,
+        p_user  => :APP_USER);
 END;
 ```
 
@@ -182,9 +177,9 @@ END;
 ## 3. APEX Page 2 — Date-Wise Service Benefit Sheet (PL/SQL Dynamic Content, Page `101`)
 
 ### Filter Region Items (give the filter region CSS class `no-print`)
-- `P101_FROM_DATE` — Date Picker (`From Date` — filters `LAST_WORKING_DAY >= From Date`)
-- `P101_TO_DATE` — Date Picker (`To Date` — filters `LAST_WORKING_DAY <= To Date`)
-- `P101_AS_ON_DATE` — Date Picker (`As On Date`, optional — used when no From/To range is entered)
+- `P101_FROM_DATE` — Date Picker (`Termination Date From` — for Final / Eligible date-wise report)
+- `P101_TO_DATE` — Date Picker (`Termination Date To` — for Final / Eligible date-wise report)
+- `P101_TEMP_DATE` — Date Picker (`Temporary Last Date` — used when Report Mode = `TEMP`)
 - `P101_DPT_ID` — Select List (`Section`, optional)
 - `P101_ENDED_STATUS` — Select List (`Ended Status`, optional)
 - `P101_EMP_ID` — Popup LOV (`Employee`, optional)
@@ -199,9 +194,9 @@ END;
 ```plsql
 BEGIN
     HRM.PKG_SERVICE_BENEFIT.render_report (
-        p_from_date    => TO_DATE (:P101_FROM_DATE,  :APP_NLS_DATE_FORMAT),
-        p_to_date      => TO_DATE (:P101_TO_DATE,    :APP_NLS_DATE_FORMAT),
-        p_as_on_date   => TO_DATE (:P101_AS_ON_DATE, :APP_NLS_DATE_FORMAT),
+        p_from_date    => TO_DATE (:P101_FROM_DATE, :APP_NLS_DATE_FORMAT),
+        p_to_date      => TO_DATE (:P101_TO_DATE,   :APP_NLS_DATE_FORMAT),
+        p_temp_date    => TO_DATE (:P101_TEMP_DATE, :APP_NLS_DATE_FORMAT),
         p_dpt_id       => :P101_DPT_ID,
         p_ended_status => :P101_ENDED_STATUS,
         p_emp_id       => :P101_EMP_ID,

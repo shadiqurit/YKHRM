@@ -22,10 +22,13 @@ AS
         p_service_years   IN NUMBER)
         RETURN NUMBER;
 
-    -- Temporary / test calculation (works even if employee job has NOT ended)
+    -- Temporary / test calculation:
+    --   * If p_calc_date IS NOT NULL : calculates ONLY ACTIVE employees (not in EMP_ENDED)
+    --   * If p_calc_date IS NULL     : calculates ONLY INACTIVE / ENDED employees (in EMP_ENDED)
     PROCEDURE process_temp (
-        p_calc_date       IN     DATE DEFAULT SYSDATE,
+        p_calc_date       IN     DATE DEFAULT NULL,
         p_dpt_id          IN     NUMBER DEFAULT NULL,
+        p_ended_status    IN     VARCHAR2 DEFAULT NULL,
         p_emp_id          IN     NUMBER DEFAULT NULL,
         p_user            IN     VARCHAR2 DEFAULT NULL,
         p_processed_cnt      OUT NUMBER,
@@ -64,10 +67,12 @@ AS
         p_user     IN VARCHAR2 DEFAULT NULL);
 
     -- Date-wise PL/SQL Dynamic Content report (p_record_type: 'FINAL', 'TEMP', or 'ELIGIBLE')
+    -- FINAL / ELIGIBLE: filter date-wise by Termination Date (p_from_date .. p_to_date)
+    -- TEMP            : filter by Temporary Last Date (p_temp_date)
     PROCEDURE render_report (
         p_from_date      IN DATE DEFAULT NULL,
         p_to_date        IN DATE DEFAULT NULL,
-        p_as_on_date     IN DATE DEFAULT NULL,
+        p_temp_date      IN DATE DEFAULT NULL,
         p_dpt_id         IN NUMBER DEFAULT NULL,
         p_ended_status   IN VARCHAR2 DEFAULT NULL,
         p_emp_id         IN NUMBER DEFAULT NULL,
@@ -120,15 +125,16 @@ AS
     END get_entitled_days;
 
     PROCEDURE process_temp (
-        p_calc_date       IN     DATE DEFAULT SYSDATE,
+        p_calc_date       IN     DATE DEFAULT NULL,
         p_dpt_id          IN     NUMBER DEFAULT NULL,
+        p_ended_status    IN     VARCHAR2 DEFAULT NULL,
         p_emp_id          IN     NUMBER DEFAULT NULL,
         p_user            IN     VARCHAR2 DEFAULT NULL,
         p_processed_cnt      OUT NUMBER,
         p_skipped_cnt        OUT NUMBER)
     IS
         v_user            VARCHAR2 (200) := get_current_user (p_user);
-        v_calc_date       DATE := TRUNC (NVL (p_calc_date, SYSDATE));
+        v_calc_date       DATE := TRUNC (p_calc_date);
         v_lwd             DATE;
         v_service_years   NUMBER;
         v_entitled_days   NUMBER;
@@ -137,6 +143,7 @@ AS
         v_stamp_amt       NUMBER;
         v_payable_amt     NUMBER;
         v_final_exists    NUMBER;
+        v_remarks         VARCHAR2 (500);
     BEGIN
         p_processed_cnt := 0;
         p_skipped_cnt   := 0;
@@ -154,12 +161,21 @@ AS
                    v.EMP_JOINING_DATE AS JOINING_DATE,
                    ed.ENDED_DATE,
                    NVL (v.AGROSS, 0) AS AGROSS,
-                   NVL (v.ABASIC, 0) AS ABASIC
+                   NVL (v.ABASIC, 0) AS ABASIC,
+                   ed.REMARKS
               FROM HRM.V_EMP_INFO v
                    LEFT JOIN HRM.EMP_ENDED ed
                        ON ed.EMP_ID = v.EMP_ID
              WHERE (p_dpt_id IS NULL OR v.DPT_ID = p_dpt_id)
                AND (p_emp_id IS NULL OR v.EMP_ID = p_emp_id)
+               AND (
+                       -- When P100_TEMP_DATE is given: ONLY ACTIVE employees (not in EMP_ENDED)
+                       (v_calc_date IS NOT NULL AND ed.EMP_ID IS NULL)
+                    OR -- Otherwise (no temp date): ONLY INACTIVE / ENDED employees (in EMP_ENDED)
+                       (v_calc_date IS NULL
+                        AND ed.EMP_ID IS NOT NULL
+                        AND (p_ended_status IS NULL OR ed.ENDED_STATUS = p_ended_status))
+                   )
              ORDER BY v.SEC_NAME, v.EMP_CODE
         )
         LOOP
@@ -176,8 +192,15 @@ AS
                 CONTINUE;
             END IF;
 
-            -- Use custom test date if provided, else ended date or today
-            v_lwd           := NVL (v_calc_date, NVL (rec.ENDED_DATE, TRUNC (SYSDATE)));
+            IF v_calc_date IS NOT NULL
+            THEN
+                v_lwd     := v_calc_date;
+                v_remarks := 'Temporary calculation (active employee test)';
+            ELSE
+                v_lwd     := rec.ENDED_DATE;
+                v_remarks := NVL (rec.REMARKS, 'Temporary calculation (ended/inactive employee)');
+            END IF;
+
             v_service_years := get_service_years (rec.JOINING_DATE, v_lwd);
             v_entitled_days := get_entitled_days (v_service_years);
 
@@ -246,7 +269,7 @@ AS
                 'TEMP',
                 SYSDATE,
                 v_user,
-                'Temporary calculation (test purpose)');
+                v_remarks);
 
             p_processed_cnt := p_processed_cnt + 1;
         END LOOP;
@@ -561,7 +584,7 @@ AS
     PROCEDURE render_report (
         p_from_date      IN DATE DEFAULT NULL,
         p_to_date        IN DATE DEFAULT NULL,
-        p_as_on_date     IN DATE DEFAULT NULL,
+        p_temp_date      IN DATE DEFAULT NULL,
         p_dpt_id         IN NUMBER DEFAULT NULL,
         p_ended_status   IN VARCHAR2 DEFAULT NULL,
         p_emp_id         IN NUMBER DEFAULT NULL,
@@ -732,13 +755,17 @@ AS
             htp.p ('</div>');
         END close_section_sheet;
     BEGIN
-        IF p_from_date IS NOT NULL AND p_to_date IS NOT NULL AND TRUNC (p_from_date) != TRUNC (p_to_date)
+        IF v_mode = 'TEMP'
+        THEN
+            v_period_label :=
+                'Period : As on ' || TO_CHAR (COALESCE (p_temp_date, SYSDATE), 'DD/MM/YYYY');
+        ELSIF p_from_date IS NOT NULL AND p_to_date IS NOT NULL AND TRUNC (p_from_date) != TRUNC (p_to_date)
         THEN
             v_period_label :=
                 'Period : ' || TO_CHAR (p_from_date, 'DD/MM/YYYY') || ' to ' || TO_CHAR (p_to_date, 'DD/MM/YYYY');
         ELSE
             v_period_label :=
-                'Period : As on ' || TO_CHAR (COALESCE (p_as_on_date, p_to_date, p_from_date, SYSDATE), 'DD/MM/YYYY');
+                'Period : As on ' || TO_CHAR (COALESCE (p_to_date, p_from_date, p_temp_date, SYSDATE), 'DD/MM/YYYY');
         END IF;
 
         print_styles;
@@ -826,8 +853,10 @@ AS
                 SELECT DISTINCT DPT_ID, NVL (SEC_NAME, 'N/A') AS SEC_NAME
                   FROM HRM.V_EMP_SERVICE_BENEFIT
                  WHERE RECORD_TYPE = v_mode
-                   AND (p_from_date IS NULL OR TRUNC (LAST_WORKING_DAY) >= TRUNC (p_from_date))
-                   AND (p_to_date IS NULL OR TRUNC (LAST_WORKING_DAY) <= TRUNC (p_to_date))
+                   AND (   (v_mode = 'TEMP' AND (p_temp_date IS NULL OR TRUNC (LAST_WORKING_DAY) = TRUNC (p_temp_date)))
+                        OR (v_mode != 'TEMP'
+                            AND (p_from_date IS NULL OR TRUNC (LAST_WORKING_DAY) >= TRUNC (p_from_date))
+                            AND (p_to_date IS NULL OR TRUNC (LAST_WORKING_DAY) <= TRUNC (p_to_date))))
                    AND (p_dpt_id IS NULL OR DPT_ID = p_dpt_id)
                    AND (p_ended_status IS NULL OR ENDED_STATUS = p_ended_status)
                    AND (p_emp_id IS NULL OR EMP_ID = p_emp_id)
@@ -858,8 +887,10 @@ AS
                       FROM HRM.V_EMP_SERVICE_BENEFIT
                      WHERE RECORD_TYPE = v_mode
                        AND NVL (DPT_ID, -1) = NVL (sec.DPT_ID, -1)
-                       AND (p_from_date IS NULL OR TRUNC (LAST_WORKING_DAY) >= TRUNC (p_from_date))
-                       AND (p_to_date IS NULL OR TRUNC (LAST_WORKING_DAY) <= TRUNC (p_to_date))
+                       AND (   (v_mode = 'TEMP' AND (p_temp_date IS NULL OR TRUNC (LAST_WORKING_DAY) = TRUNC (p_temp_date)))
+                            OR (v_mode != 'TEMP'
+                                AND (p_from_date IS NULL OR TRUNC (LAST_WORKING_DAY) >= TRUNC (p_from_date))
+                                AND (p_to_date IS NULL OR TRUNC (LAST_WORKING_DAY) <= TRUNC (p_to_date))))
                        AND (p_ended_status IS NULL OR ENDED_STATUS = p_ended_status)
                        AND (p_emp_id IS NULL OR EMP_ID = p_emp_id)
                      ORDER BY LAST_WORKING_DAY ASC, EMP_CODE ASC
