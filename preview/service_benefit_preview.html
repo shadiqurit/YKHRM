@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Service Benefit Sheet — Preview</title>
+  <style>
+    body { margin: 16px; background: #f3f4f6; }
+    .sb-toolbar { margin: 0 0 14px 0; display: flex; gap: 10px; align-items: center; }
+    .sb-btn-print { background: #1d4ed8; color: #fff; border: none; padding: 7px 16px; font-size: 13px; font-weight: 600; border-radius: 4px; cursor: pointer; }
+    .sb-btn-print:hover { background: #1e40af; }
+    .sb-sheet { font-family: Arial, Helvetica, sans-serif; color: #000; background: #fff; padding: 14px 18px; margin-bottom: 24px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+    .sb-sheet-break { page-break-before: always; break-before: page; }
+    .sb-header { text-align: center; margin-bottom: 14px; line-height: 1.35; }
+    .sb-company { font-size: 15px; font-weight: 700; }
+    .sb-title { font-size: 14px; font-weight: 700; }
+    .sb-period { font-size: 13px; font-weight: 700; }
+    .sb-section-label { font-size: 13px; font-weight: 700; margin: 10px 0 8px 28px; }
+    .sb-table { width: 100%; border-collapse: collapse; border: 1.5px solid #000; font-size: 12px; }
+    .sb-table th, .sb-table td { border: 1px solid #000; padding: 6px 5px; vertical-align: middle; }
+    .sb-table th { font-weight: 700; text-align: center; background: #fff; line-height: 1.25; }
+    .sb-table td { text-align: center; height: 42px; }
+    .sb-table td.sb-left { text-align: left; padding-left: 7px; }
+    .sb-table td.sb-bold { font-weight: 700; }
+    .sb-table tr.sb-total-row td { border-top: 2px solid #000; font-weight: 700; height: 28px; }
+    .sb-sig-cell { min-width: 95px; }
+    .sb-footer { display: flex; justify-content: space-between; margin: 56px 36px 8px 36px; }
+    .sb-sig-block { width: 150px; text-align: left; }
+    .sb-sig-line { border-top: 1px solid #000; padding-top: 4px; font-size: 12px; font-weight: 700; }
+    @media print {
+      @page { size: A4 landscape; margin: 10mm; }
+      .no-print { display: none !important; }
+      body { margin: 0; background: #fff; }
+      .sb-sheet { padding: 0; margin: 0; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="sb-toolbar no-print">
+    <button type="button" class="sb-btn-print" onclick="window.print();">Print Service Benefit Sheet</button>
+  </div>
+
+  <div class="sb-sheet">
+    <div class="sb-header">
+      <div class="sb-company">Y. K. Knitwear Limited</div>
+      <div class="sb-title">Service Benefit Sheet</div>
+      <div class="sb-period">Period : As on 14/12/2026</div>
+    </div>
+    <div class="sb-section-label">Section : IRON</div>
+    <table class="sb-table">
+      <thead>
+        <tr>
+          <th style="width:3%;">SL</th>
+          <th style="width:6%;">Card No</th>
+          <th style="width:13%;">Name<br/>Designation</th>
+          <th style="width:8%;">Joining Date</th>
+          <th style="width:8%;">Last Working<br/>Day</th>
+          <th style="width:8%;">Service<br/>Length<br/>(Completed<br/>Years)</th>
+          <th style="width:7%;">Gross Salary</th>
+          <th style="width:7%;">Basic Salary</th>
+          <th style="width:9%;">Daily Wages Rate<br/>(Basic &divide; 30)</th>
+          <th style="width:7%;">Entitled<br/>Days / Year</th>
+          <th style="width:8%;">Total Service<br/>Benefit</th>
+          <th style="width:4%;">Stamp</th>
+          <th style="width:8%;">Payable<br/>Amount</th>
+          <th class="sb-sig-cell" style="width:10%;">Signature</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="sb-bold">1</td>
+          <td class="sb-bold">4055</td>
+          <td class="sb-left">Md. Karim<br/>Iron Operator</td>
+          <td>1-May-23</td>
+          <td>14-Dec-26</td>
+          <td>3</td>
+          <td>14,500</td>
+          <td>8,033</td>
+          <td>267.77</td>
+          <td>7</td>
+          <td class="sb-bold">5,623</td>
+          <td>10</td>
+          <td class="sb-bold">5,613</td>
+          <td></td>
+        </tr>
+        <tr>
+          <td class="sb-bold">2</td>
+          <td class="sb-bold">4056</td>
+          <td class="sb-left">Salma Khatun<br/>Iron Operator</td>
+          <td>1-Jun-21</td>
+          <td>14-Dec-26</td>
+          <td>5</td>
+          <td>15,600</td>
+          <td>8,767</td>
+          <td>292.23</td>
+          <td>15</td>
+          <td class="sb-bold">21,918</td>
+          <td>10</td>
+          <td class="sb-bold">21,908</td>
+          <td></td>
+        </tr>
+        <tr>
+          <td class="sb-bold">3</td>
+          <td class="sb-bold">4057</td>
+          <td class="sb-left">Rafiqul Islam</td>
+          <td>14-Mar-15</td>
+          <td>14-Dec-26</td>
+          <td>11</td>
+          <td>23,500</td>
+          <td>14,033</td>
+          <td>467.77</td>
+          <td>30</td>
+          <td class="sb-bold">154,363</td>
+          <td>10</td>
+          <td class="sb-bold">154,353</td>
+          <td></td>
+        </tr>
+        <tr class="sb-total-row">
+          <td></td>
+          <td></td>
+          <td>TOTAL</td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td>181,904</td>
+          <td></td>
+          <td>181,874</td>
+          <td></td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="sb-footer">
+      <div class="sb-sig-block"><div class="sb-sig-line">Prepared by</div></div>
+      <div class="sb-sig-block"><div class="sb-sig-line">Checked by</div></div>
+      <div class="sb-sig-block"><div class="sb-sig-line">Manager Accounts</div></div>
+      <div class="sb-sig-block"><div class="sb-sig-line">Managing Director</div></div>
+    </div>
+  </div>
+</body>
+</html>
