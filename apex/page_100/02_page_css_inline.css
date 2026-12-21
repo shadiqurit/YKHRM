@@ -690,6 +690,58 @@
   color: #94a3b8;
 }
 
+/* DD-MON-YYYY Date Input + Calendar Picker */
+.yk-date-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+.yk-date-wrap .yk-date-inp {
+  padding-right: 30px;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+.yk-date-btn {
+  position: absolute;
+  right: 1px;
+  top: 1px;
+  bottom: 1px;
+  width: 28px;
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0 6px 6px 0;
+  pointer-events: none;
+}
+.yk-date-native {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 30px;
+  opacity: 0;
+  cursor: pointer;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.yk-date-wrap-sm .yk-date-inp {
+  padding-right: 24px;
+  font-size: 11.5px;
+}
+.yk-date-wrap-sm .yk-date-btn {
+  width: 24px;
+  font-size: 12px;
+}
+.yk-date-wrap-sm .yk-date-native {
+  width: 24px;
+}
+
 /* Badges */
 .yk-badge {
   display: inline-block;

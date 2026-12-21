@@ -12,7 +12,14 @@ DECLARE
   BEGIN RETURN CASE WHEN TRIM(p) IS NOT NULL THEN TO_NUMBER(TRIM(p)) END; END;
 
   FUNCTION dt(p VARCHAR2, d DATE DEFAULT NULL) RETURN DATE IS
-  BEGIN RETURN CASE WHEN TRIM(p) IS NOT NULL THEN TO_DATE(TRIM(p), 'YYYY-MM-DD') ELSE d END; END;
+    v VARCHAR2(30) := UPPER(TRIM(p));
+  BEGIN
+    IF v IS NULL THEN RETURN d; END IF;
+    IF REGEXP_LIKE(v, '^\d{4}-\d{2}-\d{2}$') THEN
+      RETURN TO_DATE(v, 'YYYY-MM-DD');
+    END IF;
+    RETURN TO_DATE(v, 'DD-MON-YYYY');
+  END;
 
   PROCEDURE ok_msg(p_msg VARCHAR2) IS
   BEGIN
@@ -163,6 +170,7 @@ DECLARE
       apex_json.write('joiningDateIso', TO_CHAR(r.JDT,'YYYY-MM-DD'));
       apex_json.write('joiningDateDisp', TO_CHAR(r.JDT,'DD-MON-YYYY'));
       apex_json.write('lwdIso', TO_CHAR(v_elwd,'YYYY-MM-DD'));
+      apex_json.write('lwdDisp', TO_CHAR(v_elwd,'DD-MON-YYYY'));
       apex_json.write('agross', r.AGROSS); apex_json.write('abasic', r.ABASIC);
       apex_json.write('serviceMonths', v_mo); apex_json.write('serviceYears', v_yr);
       apex_json.write('entitledDays', v_dy);

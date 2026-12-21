@@ -16,6 +16,7 @@
 
 DECLARE
     v_today_iso      VARCHAR2 (10) := TO_CHAR (TRUNC (SYSDATE), 'YYYY-MM-DD');
+    v_today_dmy      VARCHAR2 (11) := TO_CHAR (TRUNC (SYSDATE), 'DD-MON-YYYY');
     v_report_url_1   VARCHAR2 (1000);
     v_report_url_2   VARCHAR2 (1000);
 BEGIN
@@ -133,10 +134,14 @@ BEGIN
     htp.p ('        </select>');
     htp.p ('      </div>');
 
-    /* 4. Default Last Working Day */
+    /* 4. Default Last Working Day (DD-MON-YYYY with calendar picker) */
     htp.p ('      <div class="yk-field">');
     htp.p ('        <label for="yk-default-lwd">Default Last Working Day</label>');
-    htp.p ('        <input type="date" id="yk-default-lwd" class="yk-control" value="' || v_today_iso || '" />');
+    htp.p ('        <div class="yk-date-wrap">');
+    htp.p ('          <input type="text" id="yk-default-lwd" class="yk-control yk-date-inp" value="' || v_today_dmy || '" placeholder="DD-MON-YYYY" maxlength="11" autocomplete="off" />');
+    htp.p ('          <button type="button" class="yk-date-btn" tabindex="-1" title="Pick date">&#128197;</button>');
+    htp.p ('          <input type="date" class="yk-date-native" tabindex="-1" aria-hidden="true" value="' || v_today_iso || '" />');
+    htp.p ('        </div>');
     htp.p ('      </div>');
 
     /* 5. Optional Separation / Ended Status */

@@ -31,24 +31,64 @@ window.YKSB = (function () {
     var y = Number(years || 0), m = Number(months || 0);
     return y >= 1 ? (y + " Yr") : (m + " Mon");
   }
+  var MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+  function pad2(n) { return String(n).padStart(2, "0"); }
+  function parseDateStr(str) {
+    if (!str) return null;
+    var s = String(str).trim().toUpperCase();
+    var m1 = s.match(/^(\d{1,2})-([A-Z]{3})-(\d{4})$/);
+    if (m1) {
+      var d = Number(m1[1]), mi = MONTHS.indexOf(m1[2]), y = Number(m1[3]);
+      if (mi < 0 || d < 1 || d > 31) return null;
+      var maxD = new Date(y, mi + 1, 0).getDate();
+      if (d > maxD) return null;
+      return { y: y, m: mi + 1, d: d, iso: y + "-" + pad2(mi + 1) + "-" + pad2(d), dmy: pad2(d) + "-" + MONTHS[mi] + "-" + y };
+    }
+    var m2 = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    if (m2) {
+      var y2 = Number(m2[1]), mo2 = Number(m2[2]), d2 = Number(m2[3]);
+      if (mo2 < 1 || mo2 > 12 || d2 < 1 || d2 > new Date(y2, mo2, 0).getDate()) return null;
+      return { y: y2, m: mo2, d: d2, iso: y2 + "-" + pad2(mo2) + "-" + pad2(d2), dmy: pad2(d2) + "-" + MONTHS[mo2 - 1] + "-" + y2 };
+    }
+    return null;
+  }
+  function isoToDmy(iso) { var p = parseDateStr(iso); return p ? p.dmy : (iso || ""); }
   function todayIso() {
     var d = new Date();
-    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
   }
-  function calcBenefit(joinIso, lwdIso, basic) {
+  function todayDmy() {
+    var d = new Date();
+    return pad2(d.getDate()) + "-" + MONTHS[d.getMonth()] + "-" + d.getFullYear();
+  }
+  function dateInputHtml(opts) {
+    var p = parseDateStr(opts.value);
+    var dmy = p ? p.dmy : esc(opts.value || "");
+    var iso = p ? p.iso : "";
+    var wrapCls = "yk-date-wrap" + (opts.small ? " yk-date-wrap-sm" : "");
+    var inpCls = (opts.small ? "yk-inp-sm " : "yk-control ") + "yk-date-inp" + (opts.cls ? " " + opts.cls : "");
+    var idAttr = opts.id ? ' id="' + esc(opts.id) + '"' : "";
+    var dataAttr = opts.dataAttr || "";
+    return '<div class="' + wrapCls + '">' +
+      '<input type="text"' + idAttr + ' class="' + inpCls + '"' + dataAttr + ' value="' + esc(dmy) + '" placeholder="DD-MON-YYYY" maxlength="11" autocomplete="off" />' +
+      '<button type="button" class="yk-date-btn" tabindex="-1" title="Pick date">&#128197;</button>' +
+      '<input type="date" class="yk-date-native" tabindex="-1" aria-hidden="true" value="' + esc(iso) + '" />' +
+    "</div>";
+  }
+  function calcBenefit(joinStr, lwdStr, basic) {
     var b = Number(basic || 0);
-    if (!joinIso || !lwdIso) {
+    var jp = parseDateStr(joinStr), lp = parseDateStr(lwdStr);
+    if (!jp || !lp) {
       return { months: 0, years: 0, days: 0, opt1Total: 0, opt1Payable: 0, opt2Total: 0, opt2Payable: 0, dateErr: false };
     }
-    var j = joinIso.split("-").map(Number), l = lwdIso.split("-").map(Number);
-    if (l[0] < j[0] || (l[0] === j[0] && (l[1] < j[1] || (l[1] === j[1] && l[2] < j[2])))) {
+    if (lp.y < jp.y || (lp.y === jp.y && (lp.m < jp.m || (lp.m === jp.m && lp.d < jp.d)))) {
       return { months: 0, years: 0, days: 0, opt1Total: 0, opt1Payable: 0, opt2Total: 0, opt2Payable: 0, dateErr: true };
     }
-    var totalMonths = (l[0] - j[0]) * 12 + (l[1] - j[1]) - (l[2] < j[2] ? 1 : 0);
-    var lastDayJ = new Date(j[0], j[1], 0).getDate();
-    var lastDayL = new Date(l[0], l[1], 0).getDate();
-    if (j[2] === lastDayJ && l[2] === lastDayL) {
-      totalMonths = (l[0] - j[0]) * 12 + (l[1] - j[1]);
+    var totalMonths = (lp.y - jp.y) * 12 + (lp.m - jp.m) - (lp.d < jp.d ? 1 : 0);
+    var lastDayJ = new Date(jp.y, jp.m, 0).getDate();
+    var lastDayL = new Date(lp.y, lp.m, 0).getDate();
+    if (jp.d === lastDayJ && lp.d === lastDayL) {
+      totalMonths = (lp.y - jp.y) * 12 + (lp.m - jp.m);
     }
     if (totalMonths < 0) totalMonths = 0;
     var y = Math.floor(totalMonths / 12);
@@ -396,7 +436,7 @@ window.YKSB = (function () {
       return updateSelSum();
     }
     if (tb) tb.innerHTML = '<tr><td colspan="14" class="yk-empty">Loading active employees &amp; running auto-check...</td></tr>';
-    ajax({ x01: "LOAD_ACTIVE_EMPLOYEES", x02: dpt, x03: emp, x04: val("yk-default-lwd") || todayIso(), x05: dsg }, function (r) {
+    ajax({ x01: "LOAD_ACTIVE_EMPLOYEES", x02: dpt, x03: emp, x04: val("yk-default-lwd") || todayDmy(), x05: dsg }, function (r) {
       S.activeRows = r.rows || [];
       renderActive();
     });
@@ -435,7 +475,7 @@ window.YKSB = (function () {
         "<td>" + (i + 1) + "</td><td><strong>" + esc(r.empCode) + "</strong></td>" +
         '<td class="yk-td-left"><div class="yk-emp-name">' + esc(r.empName) + '</div><div class="yk-emp-desig">' + esc(r.desigName) + "</div></td>" +
         '<td class="yk-td-left">' + esc(r.secName) + "</td><td>" + esc(r.joiningDateDisp || "-") + "</td>" +
-        "<td>" + (!locked ? '<input type="date" class="yk-inp-sm yk-sel-lwd" data-emp-id="' + r.empId + '" value="' + esc(r.lwdIso) + '" />' : esc(r.lwdIso || "-")) + "</td>" +
+        "<td>" + (!locked ? dateInputHtml({ small: true, cls: "yk-sel-lwd", dataAttr: ' data-emp-id="' + r.empId + '"', value: r.lwdDisp || r.lwdIso }) : esc(r.lwdDisp || isoToDmy(r.lwdIso) || "-")) + "</td>" +
         '<td class="yk-cell-yrs">' + esc(fmtSvc(r.serviceYears, r.serviceMonths)) + '</td>' +
         '<td class="yk-td-right">' + fmt(r.abasic) + '</td>' +
         '<td class="yk-cell-days">' + esc(daysDisp) + "</td>" +
@@ -453,8 +493,11 @@ window.YKSB = (function () {
     var id = Number(inp.dataset.empId), tr = inp.closest("tr");
     var r = S.activeRows.find(function (x) { return x.empId === id; });
     if (!r || !tr) return;
-    r.lwdIso = inp.value;
-    var c = calcBenefit(r.joiningDateIso, inp.value, r.abasic);
+    var p = parseDateStr(inp.value);
+    if (!p) { toast("warn", "Please enter date in DD-MON-YYYY format (e.g. 14-DEC-2026)."); return; }
+    inp.value = p.dmy;
+    r.lwdIso = p.iso; r.lwdDisp = p.dmy;
+    var c = calcBenefit(r.joiningDateDisp || r.joiningDateIso, p.dmy, r.abasic);
     r.serviceMonths = c.months; r.serviceYears = c.years; r.entitledDays = c.days;
     r.payableAmt = c.opt1Payable; r.opt2PayableAmt = c.opt2Payable;
     tr.querySelector(".yk-cell-yrs").textContent = fmtSvc(c.years, c.months);
@@ -496,7 +539,7 @@ window.YKSB = (function () {
     boxes.forEach(function (b) {
       var tr = b.closest("tr");
       f01.push(b.value);
-      f02.push((tr.querySelector(".yk-sel-lwd") && tr.querySelector(".yk-sel-lwd").value) || todayIso());
+      f02.push((tr.querySelector(".yk-sel-lwd") && tr.querySelector(".yk-sel-lwd").value) || todayDmy());
       f03.push(sep);
       f04.push((tr.querySelector(".yk-sel-rem") && tr.querySelector(".yk-sel-rem").value) || "");
     });
@@ -546,7 +589,7 @@ window.YKSB = (function () {
         "<td>" + (i + 1) + "</td><td><strong>" + esc(r.empCode) + "</strong></td>" +
         '<td class="yk-td-left"><div class="yk-emp-name">' + esc(r.empName) + '</div><div class="yk-emp-desig">' + esc(r.desigName) + "</div></td>" +
         '<td class="yk-td-left">' + esc(r.secName) + "</td><td>" + esc(r.joiningDateDisp || "-") + "</td>" +
-        "<td>" + (canEdit ? '<input type="date" class="yk-inp-sm yk-q-lwd" value="' + esc(r.lwdIso) + '" />' : esc(r.lwdDisp || "-")) + "</td>" +
+        "<td>" + (canEdit ? dateInputHtml({ small: true, cls: "yk-q-lwd", value: r.lwdDisp || r.lwdIso }) : esc(r.lwdDisp || "-")) + "</td>" +
         '<td class="yk-q-yrs">' + esc(fmtSvc(r.serviceYears, r.serviceMonths)) + '</td><td class="yk-td-right">' + fmt(r.abasic) + '</td>' +
         '<td class="yk-td-right yk-q-pay"><strong>' + fmt(r.payableAmt) + "</strong></td>" +
         '<td class="yk-td-right yk-q-pay2"><strong>' + fmt(r.opt2PayableAmt) + "</strong></td>" +
@@ -701,6 +744,25 @@ window.YKSB = (function () {
     document.addEventListener("click", function (e) {
       if (openLov && !e.target.closest(".yk-lov")) openLov.close(false);
     });
+    /* Sync DD-MON-YYYY text inputs with attached native calendar pickers */
+    root.addEventListener("change", function (e) {
+      if (e.target.classList.contains("yk-date-native")) {
+        var wrap = e.target.closest(".yk-date-wrap");
+        var txtInp = wrap && wrap.querySelector(".yk-date-inp");
+        if (txtInp && e.target.value) {
+          txtInp.value = isoToDmy(e.target.value);
+          txtInp.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      } else if (e.target.classList.contains("yk-date-inp")) {
+        var p = parseDateStr(e.target.value);
+        if (p) {
+          e.target.value = p.dmy;
+          var w2 = e.target.closest(".yk-date-wrap");
+          var nat = w2 && w2.querySelector(".yk-date-native");
+          if (nat) nat.value = p.iso;
+        }
+      }
+    });
     root.querySelectorAll(".yk-field label[for]").forEach(function (lbl) {
       var lov = S.lovs[lbl.getAttribute("for")];
       if (lov) lbl.addEventListener("click", function (e) { e.preventDefault(); lov.open(); });
@@ -763,9 +825,12 @@ window.YKSB = (function () {
       var tr = e.target.closest("tr"); if (!tr) return;
       tr.classList.add("yk-row-dirty");
       if (e.target.classList.contains("yk-q-lwd")) {
+        var p = parseDateStr(e.target.value);
+        if (!p) { toast("warn", "Please enter date in DD-MON-YYYY format (e.g. 14-DEC-2026)."); return; }
+        e.target.value = p.dmy;
         var r = S.queueRows.find(function (x) { return x.sbEmpId === Number(tr.dataset.sbEmpId); });
         if (r) {
-          var c = calcBenefit(r.joiningDateIso, e.target.value, r.abasic);
+          var c = calcBenefit(r.joiningDateDisp || r.joiningDateIso, p.dmy, r.abasic);
           tr.querySelector(".yk-q-yrs").textContent = fmtSvc(c.years, c.months);
           tr.querySelector(".yk-q-pay").innerHTML = "<strong>" + fmt(c.opt1Payable) + "</strong>";
           tr.querySelector(".yk-q-pay2").innerHTML = "<strong>" + fmt(c.opt2Payable) + "</strong>";
@@ -838,10 +903,11 @@ window.YKSB = (function () {
         openModal({
           title: "Mark Service Benefit as PAID", okText: "Confirm Paid", okCls: "yk-btn-success",
           body: "<p>Mark <strong>" + esc(bp.dataset.name) + "</strong> (Payable: <strong>" + esc(bp.dataset.payable) + "</strong>) as PAID?</p>" +
-            '<div class="yk-field"><label for="yk-m-pdate">Payment Date</label><input type="date" id="yk-m-pdate" class="yk-control" value="' + todayIso() + '" /></div>' +
+            '<div class="yk-field"><label for="yk-m-pdate">Payment Date</label>' + dateInputHtml({ id: "yk-m-pdate", value: todayDmy() }) + "</div>" +
             '<div class="yk-field"><label for="yk-m-prem">Payment Remarks</label><input type="text" id="yk-m-prem" class="yk-control" maxlength="400" placeholder="Optional note" /></div>',
           onOk: function () {
-            var pd = val("yk-m-pdate") || todayIso(), pr = val("yk-m-prem");
+            var p = parseDateStr(val("yk-m-pdate"));
+            var pd = p ? p.dmy : todayDmy(), pr = val("yk-m-prem");
             closeModal();
             ajax({ x01: "MARK_PAID_ROW", x02: bp.dataset.id, x03: pd, x04: pr }, function (r) { toast("ok", esc(r.message)); refreshAll(); });
           }

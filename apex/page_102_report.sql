@@ -108,8 +108,8 @@ DECLARE
         ELSE
             htp.p ('        <td class="sb-left">' || htf.escape_sc (p_emp_name) || '</td>');
         END IF;
-        htp.p ('        <td>' || TO_CHAR (p_joining_date, 'DD-Mon-YY') || '</td>');
-        htp.p ('        <td>' || TO_CHAR (p_lwd, 'DD-Mon-YY') || '</td>');
+        htp.p ('        <td>' || TO_CHAR (p_joining_date, 'DD-MON-YYYY') || '</td>');
+        htp.p ('        <td>' || TO_CHAR (p_lwd, 'DD-MON-YYYY') || '</td>');
         htp.p ('        <td>'
                || CASE
                       WHEN p_service_years >= 1 THEN TO_CHAR (p_service_years)
@@ -161,10 +161,10 @@ BEGIN
     IF v_from_date IS NOT NULL AND v_to_date IS NOT NULL AND TRUNC (v_from_date) != TRUNC (v_to_date)
     THEN
         v_period_label :=
-            'Period : ' || TO_CHAR (v_from_date, 'DD/MM/YYYY') || ' to ' || TO_CHAR (v_to_date, 'DD/MM/YYYY');
+            'Period : ' || TO_CHAR (v_from_date, 'DD-MON-YYYY') || ' to ' || TO_CHAR (v_to_date, 'DD-MON-YYYY');
     ELSE
         v_period_label :=
-            'Period : As on ' || TO_CHAR (COALESCE (v_to_date, v_from_date, SYSDATE), 'DD/MM/YYYY');
+            'Period : As on ' || TO_CHAR (COALESCE (v_to_date, v_from_date, SYSDATE), 'DD-MON-YYYY');
     END IF;
 
     /* ---- Editable CSS (modify styles freely here in APEX Page 102) ---- */

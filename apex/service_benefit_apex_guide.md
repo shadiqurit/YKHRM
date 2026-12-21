@@ -64,8 +64,8 @@ Whenever a **TEMP** or **FINAL** calculation is applied, **BOTH Option 1 and Opt
     FROM HRM.PR_SECTION
    ORDER BY SEC_NAME
   ```
-- `P101_FROM_DATE` — Date Picker (`From Date`, optional)
-- `P101_TO_DATE` — Date Picker (`To Date`, optional)
+- `P101_FROM_DATE` — Date Picker (`From Date`, Format Mask = `DD-MON-YYYY`, optional)
+- `P101_TO_DATE` — Date Picker (`To Date`, Format Mask = `DD-MON-YYYY`, optional)
 - `P101_EMP_ID` — Popup LOV (`Employee`, optional)
 
 ### Region: Date-Wise Service Benefit Sheet (Option 1)
@@ -89,8 +89,8 @@ Matches `Service Benefit Sheet - Option 2.pdf` (12 columns: `SL`, `Card No`, `Na
     FROM HRM.PR_SECTION
    ORDER BY SEC_NAME
   ```
-- `P102_FROM_DATE` — Date Picker (`From Date`, optional)
-- `P102_TO_DATE` — Date Picker (`To Date`, optional)
+- `P102_FROM_DATE` — Date Picker (`From Date`, Format Mask = `DD-MON-YYYY`, optional)
+- `P102_TO_DATE` — Date Picker (`To Date`, Format Mask = `DD-MON-YYYY`, optional)
 - `P102_EMP_ID` — Popup LOV (`Employee`, optional)
 
 ### Region: Date-Wise Service Benefit Sheet (Option 2)
