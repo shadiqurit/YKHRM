@@ -85,15 +85,15 @@ BEGIN
   </div>
 ]');
 
-    /* ---- Global Filter Bar (Department / Section + Active Employee + LWD + Separation Status) ---- */
+    /* ---- Global Filter Bar (Inline-Search Popup LOVs: Department, Designation, Active Employee + LWD + Separation) ---- */
     htp.p ('  <div class="yk-filter-card">');
     htp.p ('    <div class="yk-filter-grid">');
 
-    /* Department / Section Select List (Active employees only) */
+    /* 1. Department / Section (Enhanced into Inline-Search Popup LOV) */
     htp.p ('      <div class="yk-field">');
     htp.p ('        <label for="yk-dpt-id">Department / Section</label>');
     htp.p ('        <select id="yk-dpt-id" class="yk-control">');
-    htp.p ('          <option value="">-- Select Department / Section --</option>');
+    htp.p ('          <option value="">-- All Departments / Sections --</option>');
 
     FOR d IN (
         SELECT v.DPT_ID,
@@ -110,14 +110,22 @@ BEGIN
          ORDER BY NVL (v.SEC_NAME, 'Section #' || v.DPT_ID)
     )
     LOOP
-        htp.p ('          <option value="' || d.DPT_ID || '">'
-               || htf.escape_sc (d.SEC_NAME) || ' (' || d.ACTIVE_CNT || ')</option>');
+        htp.p ('          <option value="' || d.DPT_ID || '" data-badge="' || d.ACTIVE_CNT || '">'
+               || htf.escape_sc (d.SEC_NAME) || '</option>');
     END LOOP;
 
     htp.p ('        </select>');
     htp.p ('      </div>');
 
-    /* Active Employee Select List (Cascaded via AJAX by Department) */
+    /* 2. Designation (Enhanced into Inline-Search Popup LOV, cascaded by Department) */
+    htp.p ('      <div class="yk-field">');
+    htp.p ('        <label for="yk-dsg-id">Designation</label>');
+    htp.p ('        <select id="yk-dsg-id" class="yk-control">');
+    htp.p ('          <option value="">-- All Designations --</option>');
+    htp.p ('        </select>');
+    htp.p ('      </div>');
+
+    /* 3. Active Employee (Enhanced into Inline-Search Popup LOV, cascaded by Dept & Desig) */
     htp.p ('      <div class="yk-field">');
     htp.p ('        <label for="yk-emp-id">Active Employee</label>');
     htp.p ('        <select id="yk-emp-id" class="yk-control">');
@@ -125,13 +133,13 @@ BEGIN
     htp.p ('        </select>');
     htp.p ('      </div>');
 
-    /* Default Last Working Day */
+    /* 4. Default Last Working Day */
     htp.p ('      <div class="yk-field">');
     htp.p ('        <label for="yk-default-lwd">Default Last Working Day</label>');
     htp.p ('        <input type="date" id="yk-default-lwd" class="yk-control" value="' || v_today_iso || '" />');
     htp.p ('      </div>');
 
-    /* Optional Separation / Ended Status */
+    /* 5. Optional Separation / Ended Status */
     htp.p ('      <div class="yk-field">');
     htp.p ('        <label for="yk-ended-status">Separation Type (Optional)</label>');
     htp.p ('        <select id="yk-ended-status" class="yk-control">');
@@ -143,10 +151,13 @@ BEGIN
     htp.p ('        </select>');
     htp.p ('      </div>');
 
-    /* Quick Load Button */
+    /* 6. Action Buttons */
     htp.p ('      <div class="yk-field yk-field-btn">');
     htp.p ('        <label>&nbsp;</label>');
-    htp.p ('        <button type="button" id="yk-btn-load-active" class="yk-btn yk-btn-primary yk-btn-block">Load Active Employees</button>');
+    htp.p ('        <div class="yk-filter-actions">');
+    htp.p ('          <button type="button" id="yk-btn-load-active" class="yk-btn yk-btn-primary yk-btn-grow">Load Active Employees</button>');
+    htp.p ('          <button type="button" id="yk-btn-reset-filters" class="yk-btn yk-btn-ghost" title="Clear Department, Designation, Employee &amp; Separation filters">Reset</button>');
+    htp.p ('        </div>');
     htp.p ('      </div>');
 
     htp.p ('    </div>');
@@ -212,7 +223,7 @@ BEGIN
           </tr>
         </thead>
         <tbody id="yk-tbody-select">
-          <tr><td colspan="14" class="yk-empty">Select a <strong>Department / Section</strong> or <strong>Active Employee</strong> above and click <strong>Load Active Employees</strong>.</td></tr>
+          <tr><td colspan="14" class="yk-empty">Select a <strong>Department / Section</strong>, <strong>Designation</strong>, or <strong>Active Employee</strong> above and click <strong>Load Active Employees</strong>.</td></tr>
         </tbody>
       </table>
     </div>

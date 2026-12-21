@@ -1,14 +1,30 @@
-/* Page 100 -> JavaScript -> Function and Global Variable Declaration */
+/* ============================================================================
+   apex/page_100/03_page_js_functions.js
+   Upload to: Shared Components -> Static Application Files
+   Reference in Page 100 -> JavaScript -> File URLs:
+     APEX 21.2+ : #APP_FILES#03_page_js_functions.js
+     APEX <=21.1: #APP_IMAGES#03_page_js_functions.js
+   (Leave "Function and Global Variable Declaration" empty.)
+   ============================================================================ */
 window.YKSB = (function () {
   "use strict";
   var AJAX = "SB_PAGE100_AJAX";
-  var S = { activeTab: "select", activeRows: [], queueRows: [], benefitRows: [], bFilter: "ALL", onConfirm: null };
+  var S = { activeTab: "select", activeRows: [], queueRows: [], benefitRows: [], bFilter: "ALL", onConfirm: null, lovs: {} };
+  var openLov = null;
 
   function $(id) { return document.getElementById(id); }
   function val(id) { var el = $(id); return el ? el.value : ""; }
   function txt(id, v) { var el = $(id); if (el) el.textContent = v; }
   function esc(v) {
     return v == null ? "" : String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+  function escRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+  function highlight(text, tokens) {
+    var safe = esc(text || "");
+    if (!tokens || !tokens.length || !safe) return safe;
+    var pat = tokens.map(escRe).filter(Boolean).join("|");
+    if (!pat) return safe;
+    return safe.replace(new RegExp("(" + pat + ")", "gi"), "<mark>$1</mark>");
   }
   function fmt(n) { var x = Number(n || 0); return isNaN(x) ? "0" : Math.round(x).toLocaleString(); }
   function fmtSvc(years, months) {
@@ -46,6 +62,245 @@ window.YKSB = (function () {
     var opt1Pay = opt1Tot - (opt1Tot > 10 ? 10 : 0);
     var opt2Pay = opt2Tot - (opt2Tot > 10 ? 10 : 0);
     return { months: totalMonths, years: y, days: days, opt1Total: opt1Tot, opt1Payable: opt1Pay, opt2Total: opt2Tot, opt2Payable: opt2Pay, dateErr: false };
+  }
+
+  /* ---- Reusable Inline-Search Popup LOV Widget ---- */
+  function createSearchLov(selectId, cfg) {
+    var sel = $(selectId);
+    if (!sel) return null;
+    cfg = cfg || {};
+    var placeholder = cfg.placeholder || "-- All --";
+    var searchPlaceholder = cfg.searchPlaceholder || "Type to search...";
+    var maxRender = cfg.maxRender || 150;
+    var items = [];
+    var filtered = [];
+    var activeIdx = -1;
+    var curVal = sel.value || "";
+
+    var wrap = document.createElement("div");
+    wrap.className = "yk-lov";
+    wrap.innerHTML =
+      '<button type="button" class="yk-lov-trigger" aria-haspopup="listbox" aria-expanded="false">' +
+        '<span class="yk-lov-text is-placeholder">' + esc(placeholder) + "</span>" +
+        '<span class="yk-lov-icons">' +
+          '<span class="yk-lov-clear" title="Clear selection" hidden>&times;</span>' +
+          '<span class="yk-lov-caret">&#9662;</span>' +
+        "</span>" +
+      "</button>" +
+      '<div class="yk-lov-panel" hidden>' +
+        '<div class="yk-lov-search-wrap">' +
+          '<span class="yk-lov-search-ico">&#128269;</span>' +
+          '<input type="text" class="yk-lov-search" placeholder="' + esc(searchPlaceholder) + '" autocomplete="off" />' +
+          '<span class="yk-lov-meta"></span>' +
+        "</div>" +
+        '<div class="yk-lov-list" role="listbox"></div>' +
+      "</div>";
+
+    sel.classList.add("yk-lov-native");
+    sel.tabIndex = -1;
+    sel.parentNode.insertBefore(wrap, sel.nextSibling);
+
+    var trigger = wrap.querySelector(".yk-lov-trigger");
+    var textEl  = wrap.querySelector(".yk-lov-text");
+    var clearEl = wrap.querySelector(".yk-lov-clear");
+    var panel   = wrap.querySelector(".yk-lov-panel");
+    var search  = wrap.querySelector(".yk-lov-search");
+    var metaEl  = wrap.querySelector(".yk-lov-meta");
+    var listEl  = wrap.querySelector(".yk-lov-list");
+
+    function syncNativeOptions() {
+      var h = '<option value="">' + esc(placeholder) + "</option>";
+      items.forEach(function (it) {
+        h += '<option value="' + esc(it.value) + '">' + esc(it.display || it.label) + "</option>";
+      });
+      sel.innerHTML = h;
+      sel.value = curVal;
+    }
+
+    function updateTrigger() {
+      var found = items.find(function (it) { return String(it.value) === String(curVal); });
+      if (found) {
+        textEl.textContent = found.display || (found.code ? found.code + " - " + found.label : found.label);
+        textEl.classList.remove("is-placeholder");
+        clearEl.hidden = false;
+      } else {
+        textEl.textContent = items.length && cfg.countInPlaceholder ? placeholder.replace(/--$/, "(" + items.length + ") --") : placeholder;
+        textEl.classList.add("is-placeholder");
+        clearEl.hidden = true;
+      }
+    }
+
+    function renderList() {
+      var q = search.value.trim().toLowerCase();
+      var tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+      filtered = [];
+      for (var i = 0; i < items.length; i++) {
+        var it = items[i];
+        if (tokens.length) {
+          var hay = it._search;
+          var ok = true;
+          for (var t = 0; t < tokens.length; t++) {
+            if (hay.indexOf(tokens[t]) < 0) { ok = false; break; }
+          }
+          if (!ok) continue;
+        }
+        filtered.push(it);
+      }
+
+      metaEl.textContent = tokens.length ? (filtered.length + " / " + items.length) : String(items.length);
+
+      var h = "";
+      if (!tokens.length) {
+        h += '<div class="yk-lov-opt' + (!curVal ? " is-selected" : "") + '" data-val="" data-idx="-1" role="option">' +
+             '<div class="yk-lov-opt-main"><div class="yk-lov-opt-title" style="font-weight:500;color:#64748b;">' + esc(placeholder) + "</div></div></div>";
+      }
+
+      if (!filtered.length) {
+        h += '<div class="yk-lov-empty">No matching records for "' + esc(search.value.trim()) + '".</div>';
+        listEl.innerHTML = h;
+        activeIdx = -1;
+        return;
+      }
+
+      var lim = Math.min(filtered.length, maxRender);
+      for (var k = 0; k < lim; k++) {
+        var r = filtered[k];
+        var isSel = String(r.value) === String(curVal);
+        var cls = "yk-lov-opt" + (isSel ? " is-selected" : "") + (k === activeIdx ? " is-active" : "");
+        h += '<div class="' + cls + '" data-val="' + esc(r.value) + '" data-idx="' + k + '" role="option">' +
+             '<div class="yk-lov-opt-main">' +
+               '<div class="yk-lov-opt-title">' +
+                 (r.code ? '<span class="yk-lov-opt-code">' + highlight(r.code, tokens) + "</span>" : "") +
+                 "<span>" + highlight(r.label, tokens) + "</span>" +
+               "</div>" +
+               (r.sub ? '<div class="yk-lov-opt-sub">' + highlight(r.sub, tokens) + "</div>" : "") +
+             "</div>" +
+             (r.badge != null && r.badge !== "" ? '<span class="yk-lov-opt-badge">' + esc(r.badge) + "</span>" : "") +
+             "</div>";
+      }
+      if (filtered.length > lim) {
+        h += '<div class="yk-lov-more">Showing top ' + lim + " of " + filtered.length + " matches — type more to narrow results.</div>";
+      }
+      listEl.innerHTML = h;
+    }
+
+    function open() {
+      if (trigger.disabled) return;
+      if (openLov && openLov !== api) openLov.close();
+      openLov = api;
+      wrap.classList.add("is-open");
+      panel.hidden = false;
+      trigger.setAttribute("aria-expanded", "true");
+      search.value = "";
+      activeIdx = -1;
+      renderList();
+      setTimeout(function () { search.focus(); }, 0);
+    }
+
+    function close(refocus) {
+      if (panel.hidden) return;
+      wrap.classList.remove("is-open");
+      panel.hidden = true;
+      trigger.setAttribute("aria-expanded", "false");
+      if (openLov === api) openLov = null;
+      if (refocus) trigger.focus();
+    }
+
+    function setValue(newVal, fireChange) {
+      var v = newVal == null ? "" : String(newVal);
+      var changed = v !== String(curVal);
+      curVal = v;
+      sel.value = v;
+      updateTrigger();
+      if (fireChange && changed) {
+        sel.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    }
+
+    function setItems(newItems, keepValue) {
+      items = (newItems || []).map(function (it) {
+        var s = [it.code || "", it.label || "", it.sub || "", it.value || ""].join(" ").toLowerCase();
+        return { value: String(it.value), code: it.code || "", label: it.label || "", sub: it.sub || "", badge: it.badge, display: it.display || "", _search: s };
+      });
+      if (!keepValue || !items.some(function (it) { return it.value === String(curVal); })) {
+        curVal = "";
+      }
+      syncNativeOptions();
+      updateTrigger();
+      if (!panel.hidden) renderList();
+    }
+
+    function setLoading(isLoading, msg) {
+      trigger.disabled = !!isLoading;
+      if (isLoading) {
+        close(false);
+        textEl.textContent = msg || "Loading...";
+        textEl.classList.add("is-placeholder");
+        clearEl.hidden = true;
+      } else {
+        updateTrigger();
+      }
+    }
+
+    function moveActive(delta) {
+      var lim = Math.min(filtered.length, maxRender);
+      if (!lim) return;
+      activeIdx = activeIdx + delta;
+      if (activeIdx < 0) activeIdx = lim - 1;
+      if (activeIdx >= lim) activeIdx = 0;
+      var opts = listEl.querySelectorAll(".yk-lov-opt[data-idx]");
+      opts.forEach(function (el) {
+        var idx = Number(el.dataset.idx);
+        var act = idx === activeIdx;
+        el.classList.toggle("is-active", act);
+        if (act && el.scrollIntoView) el.scrollIntoView({ block: "nearest" });
+      });
+    }
+
+    trigger.addEventListener("click", function (e) {
+      if (e.target.closest(".yk-lov-clear")) return;
+      if (panel.hidden) open(); else close(false);
+    });
+    clearEl.addEventListener("click", function (e) {
+      e.stopPropagation();
+      close(false);
+      setValue("", true);
+    });
+    search.addEventListener("input", function () {
+      activeIdx = 0;
+      renderList();
+    });
+    search.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown") { e.preventDefault(); moveActive(1); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); moveActive(-1); }
+      else if (e.key === "Enter") {
+        e.preventDefault();
+        var lim = Math.min(filtered.length, maxRender);
+        if (lim > 0) {
+          var pick = filtered[activeIdx >= 0 && activeIdx < lim ? activeIdx : 0];
+          close(true);
+          setValue(pick.value, true);
+        }
+      } else if (e.key === "Escape") { e.preventDefault(); close(true); }
+      else if (e.key === "Tab") { close(false); }
+    });
+    listEl.addEventListener("click", function (e) {
+      var opt = e.target.closest(".yk-lov-opt");
+      if (!opt) return;
+      close(true);
+      setValue(opt.dataset.val || "", true);
+    });
+
+    // Hydrate initial items from server-rendered <option>s
+    var initItems = [];
+    Array.from(sel.options).forEach(function (o) {
+      if (!o.value) return;
+      initItems.push({ value: o.value, label: o.textContent.trim(), badge: o.dataset.badge || "" });
+    });
+    var api = { open: open, close: close, setValue: setValue, setItems: setItems, setLoading: setLoading, getValue: function () { return curVal; } };
+    setItems(initItems, true);
+    S.lovs[selectId] = api;
+    return api;
   }
 
   function toast(type, msg) {
@@ -88,7 +343,7 @@ window.YKSB = (function () {
   }
 
   function loadDashboard() {
-    ajax({ x01: "LOAD_DASHBOARD", x02: val("yk-dpt-id"), x03: val("yk-emp-id") }, function (r) {
+    ajax({ x01: "LOAD_DASHBOARD", x02: val("yk-dpt-id"), x03: val("yk-emp-id"), x04: val("yk-dsg-id") }, function (r) {
       var k = r.kpi || {};
       txt("yk-kpi-pending", fmt(k.pendingQueue));
       txt("yk-kpi-temp", fmt(k.tempCount));
@@ -99,30 +354,49 @@ window.YKSB = (function () {
     });
   }
 
-  function loadEmpLov(dptId) {
-    var sel = $("yk-emp-id"); if (!sel) return;
-    sel.disabled = true;
-    sel.innerHTML = '<option value="">Loading active employees...</option>';
-    ajax({ x01: "LOAD_EMP_LOV", x02: dptId || "" }, function (r) {
-      var list = r.employees || [], h = '<option value="">-- All Active Employees (' + list.length + ') --</option>';
-      list.forEach(function (e) {
-        h += '<option value="' + esc(e.empId) + '">' + esc(e.empCode) + " - " + esc(e.empName) + (e.secName ? " [" + esc(e.secName) + "]" : "") + "</option>";
-      });
-      sel.innerHTML = h;
-    }, function () { sel.disabled = false; });
+  function loadEmpLov(dptId, dsgId, reloadDesignations) {
+    var empLov = S.lovs["yk-emp-id"], dsgLov = S.lovs["yk-dsg-id"];
+    if (empLov) empLov.setLoading(true, "Loading active employees...");
+    if (reloadDesignations && dsgLov) dsgLov.setLoading(true, "Loading designations...");
+    ajax({ x01: "LOAD_EMP_LOV", x02: dptId || "", x03: dsgId || "" }, function (r) {
+      if (reloadDesignations && dsgLov) {
+        var dList = (r.designations || []).map(function (d) {
+          return { value: d.dsgId, label: d.desigName, badge: d.activeCnt };
+        });
+        dsgLov.setItems(dList, true);
+      }
+      if (empLov) {
+        var eList = (r.employees || []).map(function (e) {
+          var subParts = [];
+          if (e.desigName) subParts.push(e.desigName);
+          if (e.secName) subParts.push(e.secName);
+          return {
+            value: e.empId,
+            code: e.empCode,
+            label: e.empName,
+            sub: subParts.join(" • "),
+            display: e.empCode + " - " + e.empName + (e.secName ? " [" + e.secName + "]" : "")
+          };
+        });
+        empLov.setItems(eList, true);
+      }
+    }, function () {
+      if (empLov) empLov.setLoading(false);
+      if (reloadDesignations && dsgLov) dsgLov.setLoading(false);
+    });
   }
 
   /* ---- TAB 1: Active Employee Selector ---- */
   function loadActive() {
-    var dpt = val("yk-dpt-id"), emp = val("yk-emp-id"), tb = $("yk-tbody-select");
-    if (!dpt && !emp) {
+    var dpt = val("yk-dpt-id"), dsg = val("yk-dsg-id"), emp = val("yk-emp-id"), tb = $("yk-tbody-select");
+    if (!dpt && !dsg && !emp) {
       S.activeRows = [];
-      if (tb) tb.innerHTML = '<tr><td colspan="14" class="yk-empty">Select a <strong>Department / Section</strong> or <strong>Active Employee</strong> above.</td></tr>';
+      if (tb) tb.innerHTML = '<tr><td colspan="14" class="yk-empty">Select a <strong>Department / Section</strong>, <strong>Designation</strong>, or <strong>Active Employee</strong> above.</td></tr>';
       txt("yk-tab-cnt-select", "0");
       return updateSelSum();
     }
     if (tb) tb.innerHTML = '<tr><td colspan="14" class="yk-empty">Loading active employees &amp; running auto-check...</td></tr>';
-    ajax({ x01: "LOAD_ACTIVE_EMPLOYEES", x02: dpt, x03: emp, x04: val("yk-default-lwd") || todayIso() }, function (r) {
+    ajax({ x01: "LOAD_ACTIVE_EMPLOYEES", x02: dpt, x03: emp, x04: val("yk-default-lwd") || todayIso(), x05: dsg }, function (r) {
       S.activeRows = r.rows || [];
       renderActive();
     });
@@ -240,7 +514,7 @@ window.YKSB = (function () {
   function loadQueue() {
     var tb = $("yk-tbody-queue");
     if (tb) tb.innerHTML = '<tr><td colspan="15" class="yk-empty">Loading Service Benefit Queue...</td></tr>';
-    ajax({ x01: "LOAD_QUEUE", x02: val("yk-dpt-id"), x03: val("yk-emp-id"), x04: val("yk-q-status") || "ACTIVE_QUEUE" }, function (r) {
+    ajax({ x01: "LOAD_QUEUE", x02: val("yk-dpt-id"), x03: val("yk-emp-id"), x04: val("yk-q-status") || "ACTIVE_QUEUE", x05: val("yk-dsg-id") }, function (r) {
       S.queueRows = r.rows || [];
       renderQueue();
     });
@@ -330,7 +604,7 @@ window.YKSB = (function () {
   function loadBenefits() {
     var tb = $("yk-tbody-benefits");
     if (tb) tb.innerHTML = '<tr><td colspan="17" class="yk-empty">Loading processed benefits...</td></tr>';
-    ajax({ x01: "LOAD_BENEFITS", x02: val("yk-dpt-id"), x03: val("yk-emp-id") }, function (r) {
+    ajax({ x01: "LOAD_BENEFITS", x02: val("yk-dpt-id"), x03: val("yk-emp-id"), x04: val("yk-dsg-id") }, function (r) {
       S.benefitRows = r.rows || [];
       renderBenefits();
     });
@@ -381,7 +655,20 @@ window.YKSB = (function () {
     loadDashboard();
     loadQueue();
     loadBenefits();
-    if (val("yk-dpt-id") || val("yk-emp-id")) loadActive();
+    if (val("yk-dpt-id") || val("yk-dsg-id") || val("yk-emp-id")) loadActive();
+  }
+
+  function resetFilters() {
+    if (S.lovs["yk-dpt-id"]) S.lovs["yk-dpt-id"].setValue("", false);
+    if (S.lovs["yk-dsg-id"]) S.lovs["yk-dsg-id"].setValue("", false);
+    if (S.lovs["yk-emp-id"]) S.lovs["yk-emp-id"].setValue("", false);
+    if (S.lovs["yk-ended-status"]) S.lovs["yk-ended-status"].setValue("", false);
+    loadEmpLov("", "", true);
+    loadDashboard();
+    loadQueue();
+    loadBenefits();
+    S.activeRows = [];
+    renderActive();
   }
 
   function bindEvents() {
@@ -389,21 +676,65 @@ window.YKSB = (function () {
     if (!root || root.dataset.bound === "1") return;
     root.dataset.bound = "1";
 
+    /* Upgrade filter selects into Inline-Search Popup LOVs */
+    createSearchLov("yk-dpt-id", {
+      placeholder: "-- All Departments / Sections --",
+      searchPlaceholder: "Search department or section...",
+      countInPlaceholder: true
+    });
+    createSearchLov("yk-dsg-id", {
+      placeholder: "-- All Designations --",
+      searchPlaceholder: "Search designation...",
+      countInPlaceholder: true
+    });
+    createSearchLov("yk-emp-id", {
+      placeholder: "-- All Active Employees --",
+      searchPlaceholder: "Search card no, name, designation, section...",
+      countInPlaceholder: true,
+      maxRender: 150
+    });
+    createSearchLov("yk-ended-status", {
+      placeholder: "-- Optional --",
+      searchPlaceholder: "Search separation type..."
+    });
+
+    document.addEventListener("click", function (e) {
+      if (openLov && !e.target.closest(".yk-lov")) openLov.close(false);
+    });
+    root.querySelectorAll(".yk-field label[for]").forEach(function (lbl) {
+      var lov = S.lovs[lbl.getAttribute("for")];
+      if (lov) lbl.addEventListener("click", function (e) { e.preventDefault(); lov.open(); });
+    });
+
     root.querySelectorAll(".yk-tab").forEach(function (t) {
       t.addEventListener("click", function () { switchTab(t.dataset.tab); });
     });
     $("yk-btn-refresh-all").addEventListener("click", refreshAll);
     $("yk-dpt-id").addEventListener("change", function () {
-      loadEmpLov(this.value);
+      var dpt = this.value;
+      if (S.lovs["yk-dsg-id"]) S.lovs["yk-dsg-id"].setValue("", false);
+      if (S.lovs["yk-emp-id"]) S.lovs["yk-emp-id"].setValue("", false);
+      loadEmpLov(dpt, "", true);
       loadDashboard(); loadQueue(); loadBenefits();
-      if (this.value) loadActive(); else { S.activeRows = []; renderActive(); }
+      if (dpt) loadActive(); else { S.activeRows = []; renderActive(); }
+    });
+    $("yk-dsg-id").addEventListener("change", function () {
+      var dpt = val("yk-dpt-id"), dsg = this.value;
+      if (S.lovs["yk-emp-id"]) S.lovs["yk-emp-id"].setValue("", false);
+      loadEmpLov(dpt, dsg, false);
+      loadDashboard(); loadQueue(); loadBenefits();
+      if (dpt || dsg) loadActive(); else { S.activeRows = []; renderActive(); }
     });
     $("yk-emp-id").addEventListener("change", function () {
       loadDashboard(); loadQueue(); loadBenefits();
-      if (this.value || val("yk-dpt-id")) loadActive();
+      if (this.value || val("yk-dpt-id") || val("yk-dsg-id")) loadActive();
+      else { S.activeRows = []; renderActive(); }
     });
-    $("yk-default-lwd").addEventListener("change", function () { if (val("yk-dpt-id") || val("yk-emp-id")) loadActive(); });
+    $("yk-default-lwd").addEventListener("change", function () {
+      if (val("yk-dpt-id") || val("yk-dsg-id") || val("yk-emp-id")) loadActive();
+    });
     $("yk-btn-load-active").addEventListener("click", function () { switchTab("select"); loadActive(); });
+    if ($("yk-btn-reset-filters")) $("yk-btn-reset-filters").addEventListener("click", resetFilters);
 
     /* Tab 1 */
     $("yk-sel-search").addEventListener("input", renderActive);
@@ -523,11 +854,16 @@ window.YKSB = (function () {
     $("yk-modal-cancel").onclick = closeModal;
     $("yk-modal-confirm").onclick = function () { if (S.onConfirm) S.onConfirm(); };
     $("yk-modal-backdrop").addEventListener("click", function (e) { if (e.target === this) closeModal(); });
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeModal(); });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") {
+        if (openLov) openLov.close(true);
+        else closeModal();
+      }
+    });
   }
 
   return {
-    init: function () { bindEvents(); loadEmpLov(""); loadDashboard(); loadQueue(); loadBenefits(); },
+    init: function () { bindEvents(); loadEmpLov("", "", true); loadDashboard(); loadQueue(); loadBenefits(); },
     refreshAll: refreshAll,
     switchTab: switchTab
   };

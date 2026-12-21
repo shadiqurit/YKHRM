@@ -45,7 +45,7 @@ Whenever a **TEMP** or **FINAL** calculation is applied, **BOTH Option 1 and Opt
 |---|---|---|
 | **Body Region** (`PL/SQL Dynamic Content`) | `apex/page_100/01_region_plsql_dynamic_content.sql` | Set Region Template to **Blank with Attributes**. Includes **Print Option 1 (Page 101)** & **Print Option 2 (Page 102)** buttons and 6 KPI cards. |
 | **Page → CSS → Inline** | `apex/page_100/02_page_css_inline.css` | All classes are scoped with `.yk-*`. |
-| **Page → JavaScript → Function and Global Variable Declaration** | `apex/page_100/03_page_js_functions.js` | Live preview for BOTH Option 1 and Option 2 (including 3–11 months = 1 month basic). |
+| **Page → JavaScript → File URLs** | Upload `apex/page_100/03_page_js_functions.js` to **Shared Components → Static Application Files**, then reference `#APP_FILES#03_page_js_functions.js` (or `#APP_IMAGES#03_page_js_functions.js` on APEX ≤ 21.1) | Exceeds APEX's 32,767-char inline JS limit; leave **Function and Global Variable Declaration** empty. |
 | **Page → JavaScript → Execute when Page Loads** | `apex/page_100/04_page_js_onload.js` | Calls `window.YKSB.init()`. |
 | **Processing → Ajax Callback** | `apex/page_100/05_ajax_callback_SB_PAGE100_AJAX.sql` | Set Process **Name** = `SB_PAGE100_AJAX` (exact match). |
 

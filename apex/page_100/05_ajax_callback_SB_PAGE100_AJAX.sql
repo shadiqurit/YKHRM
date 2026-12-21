@@ -26,11 +26,14 @@ DECLARE
   PROCEDURE p_dashboard IS
     v_dpt NUMBER := n(apex_application.g_x02);
     v_emp NUMBER := n(apex_application.g_x03);
+    v_dsg NUMBER := n(apex_application.g_x04);
     v_pq NUMBER := 0; v_tc NUMBER := 0; v_fc NUMBER := 0; v_pc NUMBER := 0;
     v_pay NUMBER := 0; v_pay2 NUMBER := 0;
   BEGIN
     SELECT COUNT(1) INTO v_pq FROM HRM.V_EMP_SERVICE_BENEFIT_ELIGIBLE
-     WHERE (v_dpt IS NULL OR DPT_ID = v_dpt) AND (v_emp IS NULL OR EMP_ID = v_emp);
+     WHERE (v_dpt IS NULL OR DPT_ID = v_dpt)
+       AND (v_emp IS NULL OR EMP_ID = v_emp)
+       AND (v_dsg IS NULL OR DSG_ID = v_dsg);
 
     SELECT NVL(SUM(CASE WHEN RECORD_TYPE='TEMP' THEN 1 ELSE 0 END),0),
            NVL(SUM(CASE WHEN RECORD_TYPE='FINAL' AND BENEFIT_STATUS='FINAL' THEN 1 ELSE 0 END),0),
@@ -39,7 +42,9 @@ DECLARE
            NVL(SUM(CASE WHEN RECORD_TYPE='FINAL' THEN OPT2_PAYABLE_AMT ELSE 0 END),0)
       INTO v_tc, v_fc, v_pc, v_pay, v_pay2
       FROM HRM.EMP_SERVICE_BENEFIT
-     WHERE (v_dpt IS NULL OR DPT_ID = v_dpt) AND (v_emp IS NULL OR EMP_ID = v_emp);
+     WHERE (v_dpt IS NULL OR DPT_ID = v_dpt)
+       AND (v_emp IS NULL OR EMP_ID = v_emp)
+       AND (v_dsg IS NULL OR DSG_ID = v_dsg);
 
     v_started := TRUE;
     apex_json.open_object;
@@ -57,20 +62,44 @@ DECLARE
 
   PROCEDURE p_emp_lov IS
     v_dpt NUMBER := n(apex_application.g_x02);
+    v_dsg NUMBER := n(apex_application.g_x03);
   BEGIN
     v_started := TRUE;
-    apex_json.open_object; apex_json.write('status', 'OK'); apex_json.open_array('employees');
+    apex_json.open_object; apex_json.write('status', 'OK');
+
+    apex_json.open_array('designations');
+    FOR d IN (
+      SELECT v.DSG_ID, NVL(v.DESIG_NAME, 'Designation #' || v.DSG_ID) DESIG_NAME, COUNT(1) ACTIVE_CNT
+        FROM HRM.V_EMP_INFO v
+       WHERE NVL(v.EMP_STATUS,'I') = 'A'
+         AND v.DSG_ID IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM HRM.EMP_ENDED ed WHERE ed.EMP_ID = v.EMP_ID)
+         AND (v_dpt IS NULL OR v.DPT_ID = v_dpt)
+       GROUP BY v.DSG_ID, NVL(v.DESIG_NAME, 'Designation #' || v.DSG_ID)
+       ORDER BY NVL(v.DESIG_NAME, 'Designation #' || v.DSG_ID)
+    ) LOOP
+      apex_json.open_object;
+      apex_json.write('dsgId', d.DSG_ID);
+      apex_json.write('desigName', d.DESIG_NAME);
+      apex_json.write('activeCnt', d.ACTIVE_CNT);
+      apex_json.close_object;
+    END LOOP;
+    apex_json.close_array;
+
+    apex_json.open_array('employees');
     FOR r IN (
-      SELECT v.EMP_ID, v.EMP_CODE, v.EMP_F_NAME EMP_NAME, v.SEC_NAME
+      SELECT v.EMP_ID, v.EMP_CODE, v.EMP_F_NAME EMP_NAME, v.DESIG_NAME, v.SEC_NAME
         FROM HRM.V_EMP_INFO v
        WHERE NVL(v.EMP_STATUS,'I') = 'A'
          AND NOT EXISTS (SELECT 1 FROM HRM.EMP_ENDED ed WHERE ed.EMP_ID = v.EMP_ID)
          AND (v_dpt IS NULL OR v.DPT_ID = v_dpt)
+         AND (v_dsg IS NULL OR v.DSG_ID = v_dsg)
        ORDER BY v.EMP_CODE
     ) LOOP
       apex_json.open_object;
       apex_json.write('empId', r.EMP_ID); apex_json.write('empCode', r.EMP_CODE);
-      apex_json.write('empName', r.EMP_NAME); apex_json.write('secName', r.SEC_NAME);
+      apex_json.write('empName', r.EMP_NAME); apex_json.write('desigName', r.DESIG_NAME);
+      apex_json.write('secName', r.SEC_NAME);
       apex_json.close_object;
     END LOOP;
     apex_json.close_array; apex_json.close_object;
@@ -80,6 +109,7 @@ DECLARE
     v_dpt NUMBER := n(apex_application.g_x02);
     v_emp NUMBER := n(apex_application.g_x03);
     v_lwd DATE   := dt(apex_application.g_x04, TRUNC(SYSDATE));
+    v_dsg NUMBER := n(apex_application.g_x05);
     v_elwd DATE; v_mo NUMBER; v_yr NUMBER; v_dy NUMBER;
     v_tb NUMBER; v_st NUMBER; v_py NUMBER;
     v_tb2 NUMBER; v_st2 NUMBER; v_py2 NUMBER;
@@ -96,7 +126,9 @@ DECLARE
         LEFT JOIN HRM.EMP_SB_EMPLOYEE sbe ON sbe.EMP_ID = v.EMP_ID AND sbe.STATUS != 'CANCELLED'
        WHERE NVL(v.EMP_STATUS,'I') = 'A'
          AND NOT EXISTS (SELECT 1 FROM HRM.EMP_ENDED ed WHERE ed.EMP_ID = v.EMP_ID)
-         AND (v_dpt IS NULL OR v.DPT_ID = v_dpt) AND (v_emp IS NULL OR v.EMP_ID = v_emp)
+         AND (v_dpt IS NULL OR v.DPT_ID = v_dpt)
+         AND (v_dsg IS NULL OR v.DSG_ID = v_dsg)
+         AND (v_emp IS NULL OR v.EMP_ID = v_emp)
        ORDER BY v.SEC_NAME, v.EMP_CODE
     ) LOOP
       v_elwd := NVL(r.QLWD, v_lwd);
@@ -197,6 +229,7 @@ DECLARE
     v_dpt NUMBER := n(apex_application.g_x02);
     v_emp NUMBER := n(apex_application.g_x03);
     v_flt VARCHAR2(30) := UPPER(NVL(TRIM(apex_application.g_x04), 'ACTIVE_QUEUE'));
+    v_dsg NUMBER := n(apex_application.g_x05);
     v_mo NUMBER; v_yr NUMBER; v_dy NUMBER; v_tb NUMBER; v_py NUMBER; v_tb2 NUMBER; v_py2 NUMBER;
   BEGIN
     v_started := TRUE;
@@ -209,7 +242,9 @@ DECLARE
              (SELECT COUNT(1) FROM HRM.EMP_SERVICE_BENEFIT sb WHERE sb.EMP_ID = sbe.EMP_ID AND sb.RECORD_TYPE='TEMP') TCNT
         FROM HRM.EMP_SB_EMPLOYEE sbe
         INNER JOIN HRM.V_EMP_INFO v ON v.EMP_ID = sbe.EMP_ID
-       WHERE (v_dpt IS NULL OR v.DPT_ID = v_dpt) AND (v_emp IS NULL OR sbe.EMP_ID = v_emp)
+       WHERE (v_dpt IS NULL OR v.DPT_ID = v_dpt)
+         AND (v_dsg IS NULL OR v.DSG_ID = v_dsg)
+         AND (v_emp IS NULL OR sbe.EMP_ID = v_emp)
          AND ((v_flt='ACTIVE_QUEUE' AND sbe.STATUS IN ('PENDING','CALCULATED'))
            OR (v_flt='ALL' AND sbe.STATUS != 'CANCELLED')
            OR (v_flt IN ('PENDING','CALCULATED','ENDED') AND sbe.STATUS = v_flt))
@@ -307,7 +342,9 @@ DECLARE
   END;
 
   PROCEDURE p_load_benefits IS
-    v_dpt NUMBER := n(apex_application.g_x02); v_emp NUMBER := n(apex_application.g_x03);
+    v_dpt NUMBER := n(apex_application.g_x02);
+    v_emp NUMBER := n(apex_application.g_x03);
+    v_dsg NUMBER := n(apex_application.g_x04);
   BEGIN
     v_started := TRUE;
     apex_json.open_object; apex_json.write('status', 'OK'); apex_json.open_array('rows');
@@ -320,7 +357,9 @@ DECLARE
              OPT2_TOTAL_BENEFIT, OPT2_STAMP_AMT, OPT2_PAYABLE_AMT,
              PAID_DATE, REMARKS
         FROM HRM.V_EMP_SERVICE_BENEFIT
-       WHERE (v_dpt IS NULL OR DPT_ID = v_dpt) AND (v_emp IS NULL OR EMP_ID = v_emp)
+       WHERE (v_dpt IS NULL OR DPT_ID = v_dpt)
+         AND (v_dsg IS NULL OR DSG_ID = v_dsg)
+         AND (v_emp IS NULL OR EMP_ID = v_emp)
        ORDER BY CASE RECORD_TYPE WHEN 'TEMP' THEN 1 ELSE 2 END, LAST_WORKING_DAY DESC, SEC_NAME, EMP_CODE
     ) LOOP
       apex_json.open_object;
