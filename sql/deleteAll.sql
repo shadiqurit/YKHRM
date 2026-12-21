@@ -1,10 +1,22 @@
--- ১. সব টেস্ট ডাটা মুছে ফেলা (FINAL + TEMP সব)
+-- 1. Clear all test data from Service Benefit (FINAL + TEMP)
 TRUNCATE TABLE HRM.EMP_SERVICE_BENEFIT;
 
--- ২. Sequence আবার 1 থেকে শুরু করা (সব Oracle ভার্সনে কাজ করবে)
+-- 2. Clear all test data from Active Employee Service Benefit Queue
+DELETE FROM HRM.EMP_SB_EMPLOYEE;
+COMMIT;
+
+-- 3. Reset sequences back to 1 (works on all Oracle versions)
 DROP SEQUENCE HRM.SEQ_EMP_SERVICE_BENEFIT;
 
 CREATE SEQUENCE HRM.SEQ_EMP_SERVICE_BENEFIT
+    START WITH 1
+    INCREMENT BY 1
+    NOCACHE
+    NOCYCLE;
+
+DROP SEQUENCE HRM.SEQ_EMP_SB_EMPLOYEE;
+
+CREATE SEQUENCE HRM.SEQ_EMP_SB_EMPLOYEE
     START WITH 1
     INCREMENT BY 1
     NOCACHE

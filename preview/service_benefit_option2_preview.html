@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Service Benefit Sheet (Option 2) — Print Preview</title>
+  <style id="sb-report-style">
+    body { margin: 16px; background: #e5e7eb; }
+    .sb-toolbar { max-width: 1120px; margin: 0 auto 14px auto; display: flex; gap: 10px; align-items: center; }
+    .sb-btn-print { background: #1d4ed8; color: #fff; border: none; padding: 7px 16px; font-size: 13px; font-weight: 600; border-radius: 4px; cursor: pointer; }
+    .sb-btn-print:hover { background: #1e40af; }
+    .sb-btn-preview { background: #0f766e; color: #fff; border: none; padding: 7px 16px; font-size: 13px; font-weight: 600; border-radius: 4px; cursor: pointer; }
+    .sb-btn-preview:hover { background: #115e59; }
+    .sb-sheet { font-family: Arial, Helvetica, sans-serif; color: #000; background: #fff; padding: 18px 22px; max-width: 1120px; min-height: 185mm; margin: 0 auto 24px auto; box-shadow: 0 2px 8px rgba(0,0,0,0.12); display: flex; flex-direction: column; box-sizing: border-box; }
+    .sb-sheet-break { page-break-before: always; break-before: page; }
+    .sb-header { text-align: center; margin-bottom: 14px; line-height: 1.35; }
+    .sb-company { font-size: 15px; font-weight: 700; }
+    .sb-title { font-size: 14px; font-weight: 700; }
+    .sb-period { font-size: 13px; font-weight: 700; }
+    .sb-section-label { font-size: 13px; font-weight: 700; margin: 10px 0 8px 28px; }
+    .sb-table { width: 100%; border-collapse: collapse; border: 1.5px solid #000; font-size: 12px; }
+    .sb-table th, .sb-table td { border: 1px solid #000; padding: 6px 5px; vertical-align: middle; }
+    .sb-table th { font-weight: 700; text-align: center; background: #fff; line-height: 1.25; }
+    .sb-table td { text-align: center; height: 48px; }
+    .sb-table td.sb-left { text-align: left; padding-left: 7px; }
+    .sb-table td.sb-name-cell { text-align: left; padding: 0; vertical-align: middle; }
+    .sb-name-top { padding: 5px 7px; border-bottom: 1px solid #000; line-height: 1.25; }
+    .sb-desig-bot { padding: 5px 7px; line-height: 1.25; }
+    .sb-table td.sb-bold { font-weight: 700; }
+    .sb-table tr.sb-total-row td { border-top: 2px solid #000; font-weight: 700; height: 28px; }
+    .sb-sig-cell { min-width: 95px; }
+    .sb-footer { display: flex; justify-content: space-between; margin: auto 36px 8px 36px; padding-top: 44px; page-break-inside: avoid; break-inside: avoid; }
+    .sb-sig-block { width: 150px; text-align: left; }
+    .sb-sig-line { border-top: 1px solid #000; padding-top: 4px; font-size: 12px; font-weight: 700; }
+    @media print {
+      @page { size: A4 landscape; margin: 10mm; }
+      .no-print { display: none !important; }
+      body { margin: 0; background: #fff; }
+      .sb-sheet { padding: 0; margin: 0; box-shadow: none; min-height: 185mm; }
+    }
+  </style>
+</head>
+<body>
+  <div class="sb-toolbar no-print">
+    <button type="button" class="sb-btn-preview" onclick="sbOpenPrintPreview(false);">Print Preview</button>
+    <button type="button" class="sb-btn-print" onclick="window.print();">Print Service Benefit Sheet (Option 2)</button>
+  </div>
+  <div id="sb-print-area">
+    <div class="sb-sheet">
+      <div class="sb-header">
+        <div class="sb-company">Y. K. Knitwear Limited</div>
+        <div class="sb-title">Service Benefit Sheet</div>
+        <div class="sb-period">Period : As on 25/12/2026</div>
+      </div>
+      <div class="sb-section-label">Section : SEWING</div>
+      <table class="sb-table">
+        <thead>
+          <tr>
+            <th style="width:3.5%;">SL</th>
+            <th style="width:7%;">Card No</th>
+            <th style="width:15%;">Name<br/>Designation</th>
+            <th style="width:9%;">Joining Date</th>
+            <th style="width:9%;">Last Working<br/>Day</th>
+            <th style="width:9%;">Service<br/>Length<br/>(Completed<br/>Years)</th>
+            <th style="width:8.5%;">Gross Salary</th>
+            <th style="width:8.5%;">Basic Salary</th>
+            <th style="width:9%;">Total Service<br/>Benefit</th>
+            <th style="width:4.5%;">Stamp</th>
+            <th style="width:8.5%;">Payable<br/>Amount</th>
+            <th class="sb-sig-cell" style="width:8.5%;">Signature</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="sb-bold">1</td>
+            <td class="sb-bold">10164</td>
+            <td class="sb-name-cell"><div class="sb-name-top">PROTIMA RANI</div><div class="sb-desig-bot">SEWING OPERATOR</div></td>
+            <td>13-Mar-13</td>
+            <td>14-Dec-26</td>
+            <td>13</td>
+            <td>17,100</td>
+            <td>9,767</td>
+            <td class="sb-bold">126,971</td>
+            <td>10</td>
+            <td class="sb-bold">126,961</td>
+            <td></td>
+          </tr>
+          <tr>
+            <td class="sb-bold">2</td>
+            <td class="sb-bold">10206</td>
+            <td class="sb-name-cell"><div class="sb-name-top">RITA RANI</div><div class="sb-desig-bot">SEWING OPERATOR</div></td>
+            <td>11-Aug-20</td>
+            <td>14-Dec-26</td>
+            <td>6</td>
+            <td>17,100</td>
+            <td>9,767</td>
+            <td class="sb-bold">58,602</td>
+            <td>10</td>
+            <td class="sb-bold">58,592</td>
+            <td></td>
+          </tr>
+          <tr>
+            <td class="sb-bold">3</td>
+            <td class="sb-bold">10218</td>
+            <td class="sb-name-cell"><div class="sb-name-top">PROTIMA RANI</div><div class="sb-desig-bot">SEWING OPERATOR</div></td>
+            <td>14-Aug-22</td>
+            <td>14-Dec-26</td>
+            <td>4</td>
+            <td>18,600</td>
+            <td>10,767</td>
+            <td class="sb-bold">43,068</td>
+            <td>10</td>
+            <td class="sb-bold">43,058</td>
+            <td></td>
+          </tr>
+          <tr class="sb-total-row">
+            <td></td>
+            <td></td>
+            <td>TOTAL</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>228,641</td>
+            <td>30</td>
+            <td>228,611</td>
+            <td></td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="sb-footer">
+        <div class="sb-sig-block"><div class="sb-sig-line">Prepared by</div></div>
+        <div class="sb-sig-block"><div class="sb-sig-line">Checked by</div></div>
+        <div class="sb-sig-block"><div class="sb-sig-line">Manager Accounts</div></div>
+        <div class="sb-sig-block"><div class="sb-sig-line">Managing Director</div></div>
+      </div>
+    </div>
+  </div>
+  <script>
+    function sbOpenPrintPreview(autoPrint) {
+      var area = document.getElementById("sb-print-area");
+      var styleEl = document.getElementById("sb-report-style");
+      var w = window.open("", "_blank", "width=1200,height=800");
+      w.document.open();
+      w.document.write("<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><title>Service Benefit Sheet (Option 2) - Print Preview</title>");
+      w.document.write("<style>" + styleEl.innerHTML + "</style></head><body>");
+      w.document.write("<div class=\"sb-toolbar no-print\"><button type=\"button\" class=\"sb-btn-print\" onclick=\"window.print();\">Print Now</button><button type=\"button\" class=\"sb-btn-preview\" onclick=\"window.close();\">Close</button></div>");
+      w.document.write(area.innerHTML);
+      w.document.write("</body></html>");
+      w.document.close();
+      if (autoPrint) { w.focus(); setTimeout(function(){ w.print(); }, 250); }
+    }
+  </script>
+</body>
+</html>

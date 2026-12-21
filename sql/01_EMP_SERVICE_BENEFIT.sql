@@ -2,16 +2,19 @@
    01_EMP_SERVICE_BENEFIT.sql
    Table, constraints, indexes, sequence, and triggers for Service Benefit
    processing:
-   - RECORD_TYPE = 'TEMP'  : Temporary / test calculation (allowed even if the
-                             employee is still active; can be deleted/re-run).
-   - RECORD_TYPE = 'FINAL' : Final submitted benefit (ONLY for ended/terminated
-                             employees in HRM.EMP_ENDED; locked against delete
-                             and calculation edits by DB trigger).
+   - RECORD_TYPE = 'TEMP'  : Temporary / test calculation for active employees
+                             (can be deleted/re-run).
+   - RECORD_TYPE = 'FINAL' : Final submitted benefit ONLY for active employees
+                             registered in HRM.EMP_SB_EMPLOYEE (locked against
+                             delete and calculation edits by DB trigger).
+   - Already-inactive / ended employees are kept completely separate and do not
+     get records in this table.
    ============================================================================ */
 
 CREATE TABLE HRM.EMP_SERVICE_BENEFIT
 (
     SB_ID               NUMBER (15)          NOT NULL,
+    SB_EMP_ID           NUMBER (15),
     EMP_ID              NUMBER               NOT NULL,
     EMP_CODE            VARCHAR2 (50 BYTE)   NOT NULL,
     END_NO              NUMBER (15),
@@ -23,6 +26,7 @@ CREATE TABLE HRM.EMP_SERVICE_BENEFIT
     ENDED_STATUS        CHAR (1 BYTE),
     JOINING_DATE        DATE                 NOT NULL,
     LAST_WORKING_DAY    DATE                 NOT NULL,
+    SERVICE_MONTHS      NUMBER (5)           DEFAULT 0 NOT NULL,
     SERVICE_YEARS       NUMBER (5)           NOT NULL,
     AGROSS              NUMBER (16, 2)       NOT NULL,
     ABASIC              NUMBER (16, 2)       NOT NULL,
@@ -31,6 +35,9 @@ CREATE TABLE HRM.EMP_SERVICE_BENEFIT
     TOTAL_BENEFIT       NUMBER (16, 2)       NOT NULL,
     STAMP_AMT           NUMBER (10, 2)       DEFAULT 10 NOT NULL,
     PAYABLE_AMT         NUMBER (16, 2)       NOT NULL,
+    OPT2_TOTAL_BENEFIT  NUMBER (16, 2)       DEFAULT 0 NOT NULL,
+    OPT2_STAMP_AMT      NUMBER (10, 2)       DEFAULT 10 NOT NULL,
+    OPT2_PAYABLE_AMT    NUMBER (16, 2)       DEFAULT 0 NOT NULL,
     RECORD_TYPE         VARCHAR2 (10 BYTE)   DEFAULT 'TEMP' NOT NULL,
     BENEFIT_STATUS      VARCHAR2 (20 BYTE)   DEFAULT 'TEMP' NOT NULL,
     PROCESS_DATE        DATE                 DEFAULT SYSDATE NOT NULL,
@@ -41,10 +48,14 @@ CREATE TABLE HRM.EMP_SERVICE_BENEFIT
     PAID_BY             VARCHAR2 (200 BYTE),
     REMARKS             VARCHAR2 (500 BYTE),
     CONSTRAINT PK_EMP_SERVICE_BENEFIT PRIMARY KEY (SB_ID),
+    CONSTRAINT FK_EMP_SB_QUEUE FOREIGN KEY (SB_EMP_ID)
+        REFERENCES HRM.EMP_SB_EMPLOYEE (SB_EMP_ID),
     CONSTRAINT CK_EMP_SB_REC_TYPE CHECK (RECORD_TYPE IN ('TEMP', 'FINAL')),
     CONSTRAINT CK_EMP_SB_STATUS CHECK (BENEFIT_STATUS IN ('TEMP', 'FINAL', 'PAID')),
-    CONSTRAINT CK_EMP_SB_YEARS CHECK (SERVICE_YEARS >= 1),
-    CONSTRAINT CK_EMP_SB_PAYABLE CHECK (PAYABLE_AMT >= 0)
+    CONSTRAINT CK_EMP_SB_MONTHS CHECK (SERVICE_MONTHS >= 3),
+    CONSTRAINT CK_EMP_SB_YEARS CHECK (SERVICE_YEARS >= 0),
+    CONSTRAINT CK_EMP_SB_PAYABLE CHECK (PAYABLE_AMT >= 0),
+    CONSTRAINT CK_EMP_SB_OPT2_PAYABLE CHECK (OPT2_PAYABLE_AMT >= 0)
 );
 
 -- Only ONE FINAL record is allowed per employee (prevents double payment),
@@ -54,6 +65,9 @@ CREATE UNIQUE INDEX HRM.UQ_EMP_SB_FINAL_EMP
 
 CREATE INDEX HRM.IDX_EMP_SB_EMP
     ON HRM.EMP_SERVICE_BENEFIT (EMP_ID);
+
+CREATE INDEX HRM.IDX_EMP_SB_QUEUE
+    ON HRM.EMP_SERVICE_BENEFIT (SB_EMP_ID);
 
 CREATE INDEX HRM.IDX_EMP_SB_DPT
     ON HRM.EMP_SERVICE_BENEFIT (DPT_ID);
@@ -110,6 +124,7 @@ BEGIN
                OR :NEW.EMP_ID != :OLD.EMP_ID
                OR :NEW.JOINING_DATE != :OLD.JOINING_DATE
                OR :NEW.LAST_WORKING_DAY != :OLD.LAST_WORKING_DAY
+               OR :NEW.SERVICE_MONTHS != :OLD.SERVICE_MONTHS
                OR :NEW.SERVICE_YEARS != :OLD.SERVICE_YEARS
                OR :NEW.AGROSS != :OLD.AGROSS
                OR :NEW.ABASIC != :OLD.ABASIC
@@ -117,6 +132,9 @@ BEGIN
                OR :NEW.TOTAL_BENEFIT != :OLD.TOTAL_BENEFIT
                OR :NEW.STAMP_AMT != :OLD.STAMP_AMT
                OR :NEW.PAYABLE_AMT != :OLD.PAYABLE_AMT
+               OR :NEW.OPT2_TOTAL_BENEFIT != :OLD.OPT2_TOTAL_BENEFIT
+               OR :NEW.OPT2_STAMP_AMT != :OLD.OPT2_STAMP_AMT
+               OR :NEW.OPT2_PAYABLE_AMT != :OLD.OPT2_PAYABLE_AMT
             THEN
                 RAISE_APPLICATION_ERROR (
                     -20011,
