@@ -54,22 +54,38 @@ DECLARE
 
         htp.p (q'[
   <table class="sb-table">
+    <colgroup>
+      <col style="width:3%;" />
+      <col style="width:5.5%;" />
+      <col style="width:13.5%;" />
+      <col style="width:8%;" />
+      <col style="width:8%;" />
+      <col style="width:7.5%;" />
+      <col style="width:6.5%;" />
+      <col style="width:6.5%;" />
+      <col style="width:8%;" />
+      <col style="width:6.5%;" />
+      <col style="width:7.5%;" />
+      <col style="width:4%;" />
+      <col style="width:7.5%;" />
+      <col style="width:8%;" />
+    </colgroup>
     <thead>
       <tr>
-        <th style="width:3%;">SL</th>
-        <th style="width:6%;">Card No</th>
-        <th style="width:13%;">Name<br/>Designation</th>
-        <th style="width:8%;">Joining Date</th>
-        <th style="width:8%;">Last Working<br/>Day</th>
-        <th style="width:8%;">Service<br/>Length<br/>(Completed<br/>Years)</th>
-        <th style="width:7%;">Gross Salary</th>
-        <th style="width:7%;">Basic Salary</th>
-        <th style="width:9%;">Daily Wages Rate<br/>(Basic &divide; 30)</th>
-        <th style="width:7%;">Entitled<br/>Days / Year</th>
-        <th style="width:8%;">Total Service<br/>Benefit</th>
-        <th style="width:4%;">Stamp</th>
-        <th style="width:8%;">Payable<br/>Amount</th>
-        <th class="sb-sig-cell" style="width:10%;">Signature</th>
+        <th>SL</th>
+        <th>Card No</th>
+        <th>Name<br/>Designation</th>
+        <th>Joining Date</th>
+        <th>Last Working<br/>Day</th>
+        <th>Service<br/>Length<br/>(Completed<br/>Years)</th>
+        <th>Gross Salary</th>
+        <th>Basic Salary</th>
+        <th>Daily Wages Rate<br/>(Basic &divide; 30)</th>
+        <th>Entitled<br/>Days / Year</th>
+        <th>Total Service<br/>Benefit</th>
+        <th>Stamp</th>
+        <th>Payable<br/>Amount</th>
+        <th class="sb-sig-cell">Signature</th>
       </tr>
     </thead>
     <tbody>
@@ -97,16 +113,15 @@ DECLARE
         htp.p ('      <tr>');
         htp.p ('        <td class="sb-bold">' || p_sl || '</td>');
         htp.p ('        <td class="sb-bold">' || htf.escape_sc (p_emp_code) || '</td>');
-        htp.p ('        <td class="sb-left">'
-               || htf.escape_sc (p_emp_name)
-               || CASE
-                      WHEN p_desig_name IS NOT NULL
-                      THEN
-                          '<br/>' || htf.escape_sc (p_desig_name)
-                      ELSE
-                          ''
-                  END
-               || '</td>');
+        IF p_desig_name IS NOT NULL
+        THEN
+            htp.p ('        <td class="sb-name-cell">'
+                   || '<div class="sb-name-top">' || htf.escape_sc (p_emp_name) || '</div>'
+                   || '<div class="sb-desig-bot">' || htf.escape_sc (p_desig_name) || '</div>'
+                   || '</td>');
+        ELSE
+            htp.p ('        <td class="sb-left">' || htf.escape_sc (p_emp_name) || '</td>');
+        END IF;
         htp.p ('        <td>' || TO_CHAR (p_joining_date, 'DD-MON-YYYY') || '</td>');
         htp.p ('        <td>' || TO_CHAR (p_lwd, 'DD-MON-YYYY') || '</td>');
         htp.p ('        <td>'
@@ -178,31 +193,45 @@ BEGIN
   .sb-btn-preview { background: #0f766e; color: #fff; border: none; padding: 7px 16px; font-size: 13px; font-weight: 600; border-radius: 4px; cursor: pointer; }
   .sb-btn-preview:hover { background: #115e59; }
   .sb-badge-temp { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; padding: 4px 10px; font-size: 12px; font-weight: 700; border-radius: 4px; }
-  .sb-temp-note { text-align: center; color: #b45309; font-size: 12px; font-weight: 700; margin-bottom: 6px; letter-spacing: 0.4px; }
-  .sb-sheet { font-family: Arial, Helvetica, sans-serif; color: #000; background: #fff; padding: 14px 18px; margin-bottom: 24px; display: flex; flex-direction: column; min-height: 185mm; box-sizing: border-box; }
+  .sb-temp-note { text-align: center; color: #b45309; font-size: 12px; font-weight: 700; margin-bottom: 6px; letter-spacing: 0.4px; break-after: avoid; page-break-after: avoid; }
+  .sb-sheet { font-family: Arial, Helvetica, sans-serif; color: #000; background: #fff; padding: 14px 18px; margin-bottom: 24px; display: block; box-sizing: border-box; }
   .sb-sheet-break { page-break-before: always; break-before: page; }
-  .sb-header { text-align: center; margin-bottom: 14px; line-height: 1.35; }
+  .sb-header { text-align: center; margin-bottom: 12px; line-height: 1.35; break-after: avoid; page-break-after: avoid; }
   .sb-company { font-size: 15px; font-weight: 700; }
   .sb-title { font-size: 14px; font-weight: 700; }
   .sb-period { font-size: 13px; font-weight: 700; }
-  .sb-section-label { font-size: 13px; font-weight: 700; margin: 10px 0 8px 28px; }
-  .sb-table { width: 100%; border-collapse: collapse; border: 1.5px solid #000; font-size: 12px; }
-  .sb-table th, .sb-table td { border: 1px solid #000; padding: 6px 5px; vertical-align: middle; }
-  .sb-table th { font-weight: 700; text-align: center; background: #fff; line-height: 1.25; }
-  .sb-table td { text-align: center; height: 42px; }
-  .sb-table td.sb-left { text-align: left; padding-left: 7px; }
-  .sb-table td.sb-bold { font-weight: 700; }
-  .sb-table tr.sb-total-row td { border-top: 2px solid #000; font-weight: 700; height: 28px; }
-  .sb-sig-cell { min-width: 95px; }
-  .sb-footer { display: flex; justify-content: space-between; margin: auto 36px 8px 36px; padding-top: 44px; page-break-inside: avoid; break-inside: avoid; }
+  .sb-section-label { font-size: 13px; font-weight: 700; margin: 8px 0 8px 28px; break-after: avoid; page-break-after: avoid; }
+  .sb-table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; border: none; empty-cells: show; font-size: 11.5px; box-sizing: border-box; }
+  .sb-table thead { display: table-header-group; }
+  .sb-table tbody { display: table-row-group; }
+  .sb-table tr { break-inside: avoid; page-break-inside: avoid; }
+  .sb-table th, .sb-table td { padding: 5px 4px; vertical-align: middle; box-sizing: border-box; word-wrap: break-word; overflow-wrap: break-word; }
+  .sb-table thead th { border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; border-right: 1px solid #000; border-left: none; font-weight: 700; text-align: center; background: #fff; line-height: 1.25; }
+  .sb-table thead th:first-child { border-left: 1.5px solid #000; }
+  .sb-table thead th:last-child { border-right: 1.5px solid #000; }
+  .sb-table tbody td { border-top: none; border-bottom: 1px solid #000; border-right: 1px solid #000; border-left: none; text-align: center; height: 40px; background: #fff; }
+  .sb-table tbody td:first-child { border-left: 1.5px solid #000; }
+  .sb-table tbody td:last-child { border-right: 1.5px solid #000; }
+  .sb-table tbody td.sb-left { text-align: left; padding-left: 6px; }
+  .sb-table tbody td.sb-name-cell { text-align: left; padding: 0; vertical-align: middle; }
+  .sb-name-top { padding: 4px 6px; border-bottom: 1px solid #000; line-height: 1.25; }
+  .sb-desig-bot { padding: 4px 6px; line-height: 1.25; }
+  .sb-table tbody td.sb-bold { font-weight: 700; }
+  .sb-table tbody tr.sb-total-row td { border-top: 1px solid #000; border-bottom: 1.5px solid #000; font-weight: 700; height: 28px; }
+  .sb-footer { display: flex; justify-content: space-between; margin: 52px 36px 8px 36px; page-break-inside: avoid; break-inside: avoid; }
   .sb-sig-block { width: 150px; text-align: left; }
   .sb-sig-line { border-top: 1px solid #000; padding-top: 4px; font-size: 12px; font-weight: 700; }
   .sb-empty { padding: 28px; text-align: center; font-family: Arial, sans-serif; color: #555; border: 1px dashed #bbb; background: #fafafa; }
   @media print {
-    @page { size: A4 landscape; margin: 10mm; }
+    @page { size: A4 landscape; margin: 8mm 10mm; }
+    html, body { margin: 0 !important; padding: 0 !important; width: 100% !important; height: auto !important; overflow: visible !important; background: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .no-print, .t-Header, .t-Body-nav, .t-Footer, .t-BreadcrumbRegion, .t-Region-header { display: none !important; }
-    body, .t-Body-main, .t-Body-content, .t-Region-body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
-    .sb-sheet { padding: 0; margin: 0; min-height: 185mm; }
+    .t-PageBody, .t-Body, .t-Body-main, .t-Body-content, .t-Body-contentInner, .t-Region, .t-Region-bodyWrap, .t-Region-body, #sb-print-area { display: block !important; position: static !important; margin: 0 !important; padding: 0 !important; width: 100% !important; max-width: none !important; height: auto !important; min-height: 0 !important; overflow: visible !important; border: none !important; box-shadow: none !important; background: #fff !important; }
+    .sb-sheet { display: block !important; padding: 0 !important; margin: 0 !important; width: 100% !important; max-width: none !important; min-height: 0 !important; height: auto !important; box-shadow: none !important; overflow: visible !important; }
+    .sb-sheet-break { page-break-before: always; break-before: page; }
+    .sb-table { width: 100% !important; font-size: 11px; }
+    .sb-table tbody td { height: 36px; }
+    .sb-footer { margin: 44px 32px 0 32px; }
   }
 </style>
 ]');
@@ -215,16 +244,17 @@ BEGIN
     var styleEl = document.getElementById("sb-report-style");
     if (!area) { window.print(); return; }
     var w = window.open("", "_blank", "width=1200,height=800");
+    if (!w) { window.print(); return; }
     w.document.open();
     w.document.write("<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><title>Service Benefit Sheet - Print Preview</title>");
     if (styleEl) { w.document.write("<style>" + styleEl.innerHTML + "</style>"); }
-    w.document.write("<style>body{margin:16px;background:#e5e7eb;} .sb-sheet{box-shadow:0 2px 8px rgba(0,0,0,0.12);max-width:1120px;margin:0 auto 24px auto;} .sb-pv-bar{max-width:1120px;margin:0 auto 12px auto;display:flex;gap:8px;} @media print{body{margin:0;background:#fff;} .sb-sheet{box-shadow:none;max-width:none;margin:0;}}</style>");
+    w.document.write("<style>@media screen{body{margin:16px;background:#e5e7eb;} .sb-sheet{box-shadow:0 2px 8px rgba(0,0,0,0.12);max-width:1120px;margin:0 auto 24px auto;padding:18px 22px;} .sb-pv-bar{max-width:1120px;margin:0 auto 12px auto;display:flex;gap:8px;}}</style>");
     w.document.write("</head><body>");
     w.document.write("<div class=\"sb-pv-bar no-print\"><button type=\"button\" class=\"sb-btn-print\" onclick=\"window.print();\">Print Now</button><button type=\"button\" class=\"sb-btn-preview\" onclick=\"window.close();\">Close</button></div>");
-    w.document.write(area.innerHTML);
+    w.document.write("<div id=\"sb-print-area\">" + area.innerHTML + "</div>");
     w.document.write("</body></html>");
     w.document.close();
-    if (autoPrint) { w.focus(); setTimeout(function(){ w.print(); }, 250); }
+    if (autoPrint) { w.focus(); setTimeout(function(){ w.print(); }, 300); }
   }
 </script>
 ]');

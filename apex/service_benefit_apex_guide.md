@@ -12,6 +12,7 @@ Whenever a **TEMP** or **FINAL** calculation is applied, **BOTH Option 1 and Opt
 | `4` to `9` completed years | `15` days/year → `ROUND(Years * (ABASIC / 30) * 15)` | `ROUND(Years * ABASIC)` |
 | `10+` completed years | `30` days/year → `ROUND(Years * (ABASIC / 30) * 30)` | `ROUND(Years * ABASIC)` |
 
+- **Production-Based Employees (`PR_DEPARTMENT.TYPE = 'P'`, joined via `PR_EMPLOYEE_LIST.SEC_ID = PR_DEPARTMENT.DPT_ID`):** Both **Gross Salary (`AGROSS`)** and **Basic Salary (`ABASIC`)** are overridden to **`9,000`** for **BOTH Option 1 and Option 2** (even if raw `ABASIC` in `PR_EMPLOYEE_LIST` is `0` or another amount). Fixed salary employees (`TYPE = 'F'`) use their actual `AGROSS` / `ABASIC`.
 - **Stamp deduction (both options):** `10` if Total Service Benefit `> 10`, else `0`.
 - **Payable Amount:** `Total Service Benefit - Stamp`.
 

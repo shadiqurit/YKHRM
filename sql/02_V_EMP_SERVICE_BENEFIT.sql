@@ -20,6 +20,10 @@
        * 10+ completed years  : 30 days / year
    - Option 2 (Page 102 — Basic by Years, for >= 1 completed year):
        * >= 1 completed year  : Completed Years * Basic Salary
+   - Production-Based Override (HRM.PR_DEPARTMENT.TYPE = 'P', linked via
+     HRM.PR_EMPLOYEE_LIST.SEC_ID = HRM.PR_DEPARTMENT.DPT_ID):
+       * Gross Salary (AGROSS) and Basic Salary (ABASIC) are BOTH overridden
+         to 9000 for BOTH Option 1 and Option 2.
    - Stamp: 10 if Total Service Benefit > 10, else 0.
    ============================================================================ */
 
@@ -35,6 +39,7 @@ AS
            sb.EMP_NAME,
            sb.DESIG_NAME,
            sb.SEC_NAME,
+           NVL (UPPER (TRIM (prd.TYPE)), 'F') AS DEPT_TYPE,
            sb.ENDED_STATUS,
            NVL (emp.EMP_STATUS, 'I') AS EMP_STATUS,
            sbe.STATUS AS QUEUE_STATUS,
@@ -72,6 +77,8 @@ AS
       FROM HRM.EMP_SERVICE_BENEFIT sb
            LEFT JOIN HRM.PR_EMPLOYEE_LIST emp
                ON emp.EMP_ID = sb.EMP_ID
+           LEFT JOIN HRM.PR_DEPARTMENT prd
+               ON prd.DPT_ID = emp.SEC_ID
            LEFT JOIN HRM.EMP_SB_EMPLOYEE sbe
                ON sbe.EMP_ID = sb.EMP_ID
               AND sbe.STATUS != 'CANCELLED';
@@ -86,6 +93,7 @@ AS
            calc.EMP_NAME,
            calc.DESIG_NAME,
            calc.SEC_NAME,
+           calc.DEPT_TYPE,
            calc.ENDED_STATUS,
            calc.EMP_STATUS,
            calc.QUEUE_STATUS,
@@ -131,6 +139,7 @@ AS
                            v.EMP_F_NAME AS EMP_NAME,
                            v.DESIG_NAME,
                            v.SEC_NAME,
+                           NVL (UPPER (TRIM (prd.TYPE)), 'F') AS DEPT_TYPE,
                            sbe.ENDED_STATUS,
                            v.EMP_STATUS,
                            sbe.STATUS AS QUEUE_STATUS,
@@ -140,8 +149,16 @@ AS
                                AS SERVICE_MONTHS,
                            FLOOR (MONTHS_BETWEEN (sbe.LAST_WORKING_DAY, v.EMP_JOINING_DATE) / 12)
                                AS SERVICE_YEARS,
-                           NVL (v.AGROSS, 0) AS AGROSS,
-                           NVL (v.ABASIC, 0) AS ABASIC,
+                           CASE
+                               WHEN UPPER (TRIM (NVL (prd.TYPE, 'F'))) = 'P' THEN 9000
+                               ELSE NVL (v.AGROSS, 0)
+                           END
+                               AS AGROSS,
+                           CASE
+                               WHEN UPPER (TRIM (NVL (prd.TYPE, 'F'))) = 'P' THEN 9000
+                               ELSE NVL (v.ABASIC, 0)
+                           END
+                               AS ABASIC,
                            CASE
                                WHEN FLOOR (MONTHS_BETWEEN (sbe.LAST_WORKING_DAY, v.EMP_JOINING_DATE) / 12) >= 10
                                THEN
@@ -163,12 +180,16 @@ AS
                       FROM HRM.EMP_SB_EMPLOYEE sbe
                            INNER JOIN HRM.V_EMP_INFO v
                                ON v.EMP_ID = sbe.EMP_ID
+                           INNER JOIN HRM.PR_EMPLOYEE_LIST pel
+                               ON pel.EMP_ID = v.EMP_ID
+                           LEFT JOIN HRM.PR_DEPARTMENT prd
+                               ON prd.DPT_ID = pel.SEC_ID
                      WHERE     sbe.STATUS IN ('PENDING', 'CALCULATED')
                            AND NVL (v.EMP_STATUS, 'I') = 'A'
                            AND v.EMP_JOINING_DATE IS NOT NULL
                            AND sbe.LAST_WORKING_DAY IS NOT NULL
                            AND sbe.LAST_WORKING_DAY >= v.EMP_JOINING_DATE
-                           AND NVL (v.ABASIC, 0) > 0
+                           AND (UPPER (TRIM (NVL (prd.TYPE, 'F'))) = 'P' OR NVL (v.ABASIC, 0) > 0)
                            AND NOT EXISTS
                                    (SELECT 1
                                       FROM HRM.EMP_ENDED ed

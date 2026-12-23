@@ -27,6 +27,9 @@ window.YKSB = (function () {
     return safe.replace(new RegExp("(" + pat + ")", "gi"), "<mark>$1</mark>");
   }
   function fmt(n) { var x = Number(n || 0); return isNaN(x) ? "0" : Math.round(x).toLocaleString(); }
+  function fmtBasic(abasic, deptType) {
+    return fmt(abasic) + (deptType === "P" ? ' <span class="yk-badge yk-b-amber" title="Production-based (TYPE=P): Gross &amp; Basic fixed at 9,000">P</span>' : "");
+  }
   function fmtSvc(years, months) {
     var y = Number(years || 0), m = Number(months || 0);
     return y >= 1 ? (y + " Yr") : (m + " Mon");
@@ -477,7 +480,7 @@ window.YKSB = (function () {
         '<td class="yk-td-left">' + esc(r.secName) + "</td><td>" + esc(r.joiningDateDisp || "-") + "</td>" +
         "<td>" + (!locked ? dateInputHtml({ small: true, cls: "yk-sel-lwd", dataAttr: ' data-emp-id="' + r.empId + '"', value: r.lwdDisp || r.lwdIso }) : esc(r.lwdDisp || isoToDmy(r.lwdIso) || "-")) + "</td>" +
         '<td class="yk-cell-yrs">' + esc(fmtSvc(r.serviceYears, r.serviceMonths)) + '</td>' +
-        '<td class="yk-td-right">' + fmt(r.abasic) + '</td>' +
+        '<td class="yk-td-right">' + fmtBasic(r.abasic, r.deptType) + '</td>' +
         '<td class="yk-cell-days">' + esc(daysDisp) + "</td>" +
         '<td class="yk-td-right yk-cell-pay"><strong>' + fmt(r.payableAmt) + '</strong></td>' +
         '<td class="yk-td-right yk-cell-pay2"><strong>' + fmt(r.opt2PayableAmt) + '</strong></td>' +
@@ -590,7 +593,7 @@ window.YKSB = (function () {
         '<td class="yk-td-left"><div class="yk-emp-name">' + esc(r.empName) + '</div><div class="yk-emp-desig">' + esc(r.desigName) + "</div></td>" +
         '<td class="yk-td-left">' + esc(r.secName) + "</td><td>" + esc(r.joiningDateDisp || "-") + "</td>" +
         "<td>" + (canEdit ? dateInputHtml({ small: true, cls: "yk-q-lwd", value: r.lwdDisp || r.lwdIso }) : esc(r.lwdDisp || "-")) + "</td>" +
-        '<td class="yk-q-yrs">' + esc(fmtSvc(r.serviceYears, r.serviceMonths)) + '</td><td class="yk-td-right">' + fmt(r.abasic) + '</td>' +
+        '<td class="yk-q-yrs">' + esc(fmtSvc(r.serviceYears, r.serviceMonths)) + '</td><td class="yk-td-right">' + fmtBasic(r.abasic, r.deptType) + '</td>' +
         '<td class="yk-td-right yk-q-pay"><strong>' + fmt(r.payableAmt) + "</strong></td>" +
         '<td class="yk-td-right yk-q-pay2"><strong>' + fmt(r.opt2PayableAmt) + "</strong></td>" +
         "<td>" + (canEdit ? '<select class="yk-inp-sm yk-q-sep">' + sepOpts + "</select>" : esc(r.endedStatus || "-")) + "</td>" +
@@ -686,7 +689,7 @@ window.YKSB = (function () {
         '<td class="yk-td-left"><div class="yk-emp-name">' + esc(r.empName) + '</div><div class="yk-emp-desig">' + esc(r.desigName) + "</div></td>" +
         '<td class="yk-td-left">' + esc(r.secName) + "</td><td>" + esc(r.joiningDateDisp) + "</td><td>" + esc(r.lwdDisp) + "</td>" +
         "<td>" + esc(fmtSvc(r.serviceYears, r.serviceMonths)) + "</td>" +
-        '<td class="yk-td-right">' + fmt(r.abasic) + "</td><td>" + esc(daysDisp) + "</td>" +
+        '<td class="yk-td-right">' + fmtBasic(r.abasic, r.deptType) + "</td><td>" + esc(daysDisp) + "</td>" +
         '<td class="yk-td-right">' + fmt(r.totalBenefit) + '</td><td class="yk-td-right"><strong>' + fmt(r.payableAmt) + "</strong></td>" +
         '<td class="yk-td-right">' + fmt(r.opt2TotalBenefit) + '</td><td class="yk-td-right"><strong>' + fmt(r.opt2PayableAmt) + "</strong></td>" +
         "<td>" + esc(r.paidDateDisp || "-") + '</td><td><div class="yk-row-actions">' + act + "</div></td></tr>";

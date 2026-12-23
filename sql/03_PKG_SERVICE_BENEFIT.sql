@@ -16,6 +16,10 @@
        * TOTAL_BENEFIT = ROUND(SERVICE_YEARS * (ABASIC / 30) * ENTITLED_DAYS)
    - Option 2 (Page 102 — Basic by Years, for >= 1 completed year):
        * OPT2_TOTAL_BENEFIT = ROUND(SERVICE_YEARS * ABASIC)
+   - Production-Based Override (HRM.PR_DEPARTMENT.TYPE = 'P', linked via
+     HRM.PR_EMPLOYEE_LIST.SEC_ID = HRM.PR_DEPARTMENT.DPT_ID):
+       * Gross Salary (AGROSS) and Basic Salary (ABASIC) are BOTH overridden
+         to 9000 for BOTH Option 1 and Option 2.
    - Stamp: 10 if Total Benefit > 10, else 0.
 
    Note: Page 101 (Option 1) and Page 102 (Option 2) PL/SQL Dynamic Content
@@ -27,6 +31,11 @@ CREATE OR REPLACE PACKAGE HRM.PKG_SERVICE_BENEFIT
 AS
     c_company_name   CONSTANT VARCHAR2 (100) := 'Y. K. Knitwear Limited';
     c_stamp_amount   CONSTANT NUMBER := 10;
+    c_prod_salary    CONSTANT NUMBER := 9000;
+
+    FUNCTION is_production_emp (
+        p_emp_id   IN NUMBER)
+        RETURN VARCHAR2;
 
     FUNCTION get_service_months (
         p_joining_date       IN DATE,
@@ -112,6 +121,26 @@ AS
     BEGIN
         RETURN COALESCE (p_user, SYS_CONTEXT ('APEX$SESSION', 'APP_USER'), USER);
     END get_current_user;
+
+    FUNCTION is_production_emp (
+        p_emp_id   IN NUMBER)
+        RETURN VARCHAR2
+    IS
+        v_type   VARCHAR2 (10);
+    BEGIN
+        SELECT UPPER (TRIM (NVL (prd.TYPE, 'F')))
+          INTO v_type
+          FROM HRM.PR_EMPLOYEE_LIST pel
+               LEFT JOIN HRM.PR_DEPARTMENT prd
+                   ON prd.DPT_ID = pel.SEC_ID
+         WHERE pel.EMP_ID = p_emp_id;
+
+        RETURN CASE WHEN v_type = 'P' THEN 'Y' ELSE 'N' END;
+    EXCEPTION
+        WHEN NO_DATA_FOUND
+        THEN
+            RETURN 'N';
+    END is_production_emp;
 
     FUNCTION get_service_months (
         p_joining_date       IN DATE,
@@ -249,10 +278,20 @@ AS
                    sbe.ENDED_STATUS,
                    v.EMP_JOINING_DATE AS JOINING_DATE,
                    sbe.LAST_WORKING_DAY AS QUEUE_LWD,
-                   NVL (v.AGROSS, 0) AS AGROSS,
-                   NVL (v.ABASIC, 0) AS ABASIC,
+                   CASE
+                       WHEN UPPER (TRIM (NVL (prd.TYPE, 'F'))) = 'P' THEN c_prod_salary
+                       ELSE NVL (v.AGROSS, 0)
+                   END AS AGROSS,
+                   CASE
+                       WHEN UPPER (TRIM (NVL (prd.TYPE, 'F'))) = 'P' THEN c_prod_salary
+                       ELSE NVL (v.ABASIC, 0)
+                   END AS ABASIC,
                    sbe.REMARKS
               FROM HRM.V_EMP_INFO v
+                   INNER JOIN HRM.PR_EMPLOYEE_LIST pel
+                       ON pel.EMP_ID = v.EMP_ID
+                   LEFT JOIN HRM.PR_DEPARTMENT prd
+                       ON prd.DPT_ID = pel.SEC_ID
                    LEFT JOIN HRM.EMP_SB_EMPLOYEE sbe
                        ON sbe.EMP_ID = v.EMP_ID
                       AND sbe.STATUS IN ('PENDING', 'CALCULATED')
@@ -425,12 +464,22 @@ AS
                    sbe.ENDED_STATUS,
                    v.EMP_JOINING_DATE AS JOINING_DATE,
                    sbe.LAST_WORKING_DAY,
-                   NVL (v.AGROSS, 0) AS AGROSS,
-                   NVL (v.ABASIC, 0) AS ABASIC,
+                   CASE
+                       WHEN UPPER (TRIM (NVL (prd.TYPE, 'F'))) = 'P' THEN c_prod_salary
+                       ELSE NVL (v.AGROSS, 0)
+                   END AS AGROSS,
+                   CASE
+                       WHEN UPPER (TRIM (NVL (prd.TYPE, 'F'))) = 'P' THEN c_prod_salary
+                       ELSE NVL (v.ABASIC, 0)
+                   END AS ABASIC,
                    sbe.REMARKS
               FROM HRM.EMP_SB_EMPLOYEE sbe
                    INNER JOIN HRM.V_EMP_INFO v
                        ON v.EMP_ID = sbe.EMP_ID
+                   INNER JOIN HRM.PR_EMPLOYEE_LIST pel
+                       ON pel.EMP_ID = v.EMP_ID
+                   LEFT JOIN HRM.PR_DEPARTMENT prd
+                       ON prd.DPT_ID = pel.SEC_ID
              WHERE sbe.STATUS IN ('PENDING', 'CALCULATED')
                AND NVL (v.EMP_STATUS, 'I') = 'A'
                AND NOT EXISTS
@@ -598,12 +647,22 @@ AS
                    sbe.ENDED_STATUS,
                    v.EMP_JOINING_DATE AS JOINING_DATE,
                    sbe.LAST_WORKING_DAY,
-                   NVL (v.AGROSS, 0) AS AGROSS,
-                   NVL (v.ABASIC, 0) AS ABASIC,
+                   CASE
+                       WHEN UPPER (TRIM (NVL (prd.TYPE, 'F'))) = 'P' THEN c_prod_salary
+                       ELSE NVL (v.AGROSS, 0)
+                   END AS AGROSS,
+                   CASE
+                       WHEN UPPER (TRIM (NVL (prd.TYPE, 'F'))) = 'P' THEN c_prod_salary
+                       ELSE NVL (v.ABASIC, 0)
+                   END AS ABASIC,
                    sbe.REMARKS
               FROM HRM.EMP_SB_EMPLOYEE sbe
                    INNER JOIN HRM.V_EMP_INFO v
                        ON v.EMP_ID = sbe.EMP_ID
+                   INNER JOIN HRM.PR_EMPLOYEE_LIST pel
+                       ON pel.EMP_ID = v.EMP_ID
+                   LEFT JOIN HRM.PR_DEPARTMENT prd
+                       ON prd.DPT_ID = pel.SEC_ID
              WHERE v.EMP_ID = v_emp_id
                AND sbe.STATUS IN ('PENDING', 'CALCULATED')
                AND NVL (v.EMP_STATUS, 'I') = 'A'

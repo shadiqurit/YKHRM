@@ -126,10 +126,15 @@ DECLARE
     apex_json.open_object; apex_json.write('status', 'OK'); apex_json.open_array('rows');
     FOR r IN (
       SELECT v.EMP_ID, v.EMP_CODE, v.EMP_F_NAME EMP_NAME, v.DESIG_NAME, v.SEC_NAME,
-             v.EMP_JOINING_DATE JDT, NVL(v.AGROSS,0) AGROSS, NVL(v.ABASIC,0) ABASIC,
+             v.EMP_JOINING_DATE JDT,
+             NVL(UPPER(TRIM(prd.TYPE)),'F') DEPT_TYPE,
+             CASE WHEN UPPER(TRIM(NVL(prd.TYPE,'F'))) = 'P' THEN HRM.PKG_SERVICE_BENEFIT.c_prod_salary ELSE NVL(v.AGROSS,0) END AGROSS,
+             CASE WHEN UPPER(TRIM(NVL(prd.TYPE,'F'))) = 'P' THEN HRM.PKG_SERVICE_BENEFIT.c_prod_salary ELSE NVL(v.ABASIC,0) END ABASIC,
              sbe.SB_EMP_ID, sbe.STATUS QST, sbe.LAST_WORKING_DAY QLWD, sbe.REMARKS QREM,
              (SELECT COUNT(1) FROM HRM.EMP_SERVICE_BENEFIT sb WHERE sb.EMP_ID = v.EMP_ID AND sb.RECORD_TYPE='FINAL') FCNT
         FROM HRM.V_EMP_INFO v
+        INNER JOIN HRM.PR_EMPLOYEE_LIST pel ON pel.EMP_ID = v.EMP_ID
+        LEFT JOIN HRM.PR_DEPARTMENT prd ON prd.DPT_ID = pel.SEC_ID
         LEFT JOIN HRM.EMP_SB_EMPLOYEE sbe ON sbe.EMP_ID = v.EMP_ID AND sbe.STATUS != 'CANCELLED'
        WHERE NVL(v.EMP_STATUS,'I') = 'A'
          AND NOT EXISTS (SELECT 1 FROM HRM.EMP_ENDED ed WHERE ed.EMP_ID = v.EMP_ID)
@@ -172,6 +177,7 @@ DECLARE
       apex_json.write('lwdIso', TO_CHAR(v_elwd,'YYYY-MM-DD'));
       apex_json.write('lwdDisp', TO_CHAR(v_elwd,'DD-MON-YYYY'));
       apex_json.write('agross', r.AGROSS); apex_json.write('abasic', r.ABASIC);
+      apex_json.write('deptType', r.DEPT_TYPE);
       apex_json.write('serviceMonths', v_mo); apex_json.write('serviceYears', v_yr);
       apex_json.write('entitledDays', v_dy);
       apex_json.write('totalBenefit', v_tb); apex_json.write('stampAmt', v_st); apex_json.write('payableAmt', v_py);
@@ -201,8 +207,13 @@ DECLARE
         v_rem := CASE WHEN apex_application.g_f04.EXISTS(i) THEN SUBSTR(TRIM(apex_application.g_f04(i)),1,500) END;
 
         BEGIN
-          SELECT EMP_CODE, EMP_STATUS, EMP_JOINING_DATE, NVL(ABASIC,0)
-            INTO v_code, v_st, v_jdt, v_bas FROM HRM.V_EMP_INFO WHERE EMP_ID = v_eid;
+          SELECT v.EMP_CODE, v.EMP_STATUS, v.EMP_JOINING_DATE,
+                 CASE WHEN UPPER(TRIM(NVL(prd.TYPE,'F'))) = 'P' THEN HRM.PKG_SERVICE_BENEFIT.c_prod_salary ELSE NVL(v.ABASIC,0) END
+            INTO v_code, v_st, v_jdt, v_bas
+            FROM HRM.V_EMP_INFO v
+            INNER JOIN HRM.PR_EMPLOYEE_LIST pel ON pel.EMP_ID = v.EMP_ID
+            LEFT JOIN HRM.PR_DEPARTMENT prd ON prd.DPT_ID = pel.SEC_ID
+           WHERE v.EMP_ID = v_eid;
         EXCEPTION WHEN NO_DATA_FOUND THEN add_err('EMP_ID '||v_eid||': Not found.'); CONTINUE; END;
 
         IF NVL(v_st,'I') != 'A' THEN add_err(v_code||': Not active.'); CONTINUE; END IF;
@@ -245,11 +256,16 @@ DECLARE
     FOR r IN (
       SELECT sbe.SB_EMP_ID, sbe.EMP_ID, v.EMP_CODE, v.EMP_F_NAME EMP_NAME, v.DESIG_NAME, v.SEC_NAME,
              NVL(v.EMP_STATUS,'I') EMP_STATUS, v.EMP_JOINING_DATE JDT, sbe.LAST_WORKING_DAY LWD,
-             sbe.ENDED_STATUS, sbe.STATUS QST, NVL(v.ABASIC,0) ABASIC, sbe.REMARKS,
+             sbe.ENDED_STATUS, sbe.STATUS QST,
+             NVL(UPPER(TRIM(prd.TYPE)),'F') DEPT_TYPE,
+             CASE WHEN UPPER(TRIM(NVL(prd.TYPE,'F'))) = 'P' THEN HRM.PKG_SERVICE_BENEFIT.c_prod_salary ELSE NVL(v.ABASIC,0) END ABASIC,
+             sbe.REMARKS,
              (SELECT COUNT(1) FROM HRM.EMP_SERVICE_BENEFIT sb WHERE sb.EMP_ID = sbe.EMP_ID AND sb.RECORD_TYPE='FINAL') FCNT,
              (SELECT COUNT(1) FROM HRM.EMP_SERVICE_BENEFIT sb WHERE sb.EMP_ID = sbe.EMP_ID AND sb.RECORD_TYPE='TEMP') TCNT
         FROM HRM.EMP_SB_EMPLOYEE sbe
         INNER JOIN HRM.V_EMP_INFO v ON v.EMP_ID = sbe.EMP_ID
+        INNER JOIN HRM.PR_EMPLOYEE_LIST pel ON pel.EMP_ID = v.EMP_ID
+        LEFT JOIN HRM.PR_DEPARTMENT prd ON prd.DPT_ID = pel.SEC_ID
        WHERE (v_dpt IS NULL OR v.DPT_ID = v_dpt)
          AND (v_dsg IS NULL OR v.DSG_ID = v_dsg)
          AND (v_emp IS NULL OR sbe.EMP_ID = v_emp)
@@ -282,6 +298,7 @@ DECLARE
       apex_json.write('endedStatus', r.ENDED_STATUS); apex_json.write('queueStatus', r.QST);
       apex_json.write('serviceMonths', v_mo); apex_json.write('serviceYears', v_yr);
       apex_json.write('abasic', r.ABASIC);
+      apex_json.write('deptType', r.DEPT_TYPE);
       apex_json.write('entitledDays', v_dy);
       apex_json.write('payableAmt', v_py);
       apex_json.write('opt2PayableAmt', v_py2);
@@ -357,7 +374,7 @@ DECLARE
     v_started := TRUE;
     apex_json.open_object; apex_json.write('status', 'OK'); apex_json.open_array('rows');
     FOR r IN (
-      SELECT SB_ID, SB_EMP_ID, EMP_ID, EMP_CODE, EMP_NAME, DESIG_NAME, SEC_NAME, RECORD_TYPE, BENEFIT_STATUS,
+      SELECT SB_ID, SB_EMP_ID, EMP_ID, EMP_CODE, EMP_NAME, DESIG_NAME, SEC_NAME, DEPT_TYPE, RECORD_TYPE, BENEFIT_STATUS,
              EMP_STATUS, QUEUE_STATUS, IS_ELIGIBLE_FINAL, JOINING_DATE, LAST_WORKING_DAY,
              SERVICE_MONTHS, SERVICE_YEARS,
              AGROSS, ABASIC, DAILY_WAGES_RATE, ENTITLED_DAYS,
@@ -381,6 +398,7 @@ DECLARE
       apex_json.write('lwdDisp', TO_CHAR(r.LAST_WORKING_DAY,'DD-MON-YYYY'));
       apex_json.write('serviceMonths', r.SERVICE_MONTHS); apex_json.write('serviceYears', r.SERVICE_YEARS);
       apex_json.write('agross', r.AGROSS); apex_json.write('abasic', r.ABASIC);
+      apex_json.write('deptType', r.DEPT_TYPE);
       apex_json.write('dailyRate', r.DAILY_WAGES_RATE); apex_json.write('entitledDays', r.ENTITLED_DAYS);
       apex_json.write('totalBenefit', r.TOTAL_BENEFIT); apex_json.write('stampAmt', r.STAMP_AMT); apex_json.write('payableAmt', r.PAYABLE_AMT);
       apex_json.write('opt2TotalBenefit', r.OPT2_TOTAL_BENEFIT); apex_json.write('opt2StampAmt', r.OPT2_STAMP_AMT); apex_json.write('opt2PayableAmt', r.OPT2_PAYABLE_AMT);
