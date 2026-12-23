@@ -1,7 +1,7 @@
 /* ============================================================================
    apex/page_100/05_ajax_callback_SB_PAGE100_AJAX.sql
    Oracle APEX Page 100 -> Processing -> Ajax Callback (Name: SB_PAGE100_AJAX)
-   Supports BOTH Option 1 (Page 101) & Option 2 (Page 102) + 3-11 Months rule.
+   Supports Option 1 (Page 101), Option 2 (Page 102) & Notice Pay (Page 103).
    ============================================================================ */
 DECLARE
   v_act     VARCHAR2(50)  := UPPER(TRIM(apex_application.g_x01));
@@ -35,7 +35,7 @@ DECLARE
     v_emp NUMBER := n(apex_application.g_x03);
     v_dsg NUMBER := n(apex_application.g_x04);
     v_pq NUMBER := 0; v_tc NUMBER := 0; v_fc NUMBER := 0; v_pc NUMBER := 0;
-    v_pay NUMBER := 0; v_pay2 NUMBER := 0;
+    v_pay NUMBER := 0; v_pay2 NUMBER := 0; v_payn NUMBER := 0;
   BEGIN
     SELECT COUNT(1) INTO v_pq FROM HRM.V_EMP_SERVICE_BENEFIT_ELIGIBLE
      WHERE (v_dpt IS NULL OR DPT_ID = v_dpt)
@@ -46,8 +46,9 @@ DECLARE
            NVL(SUM(CASE WHEN RECORD_TYPE='FINAL' AND BENEFIT_STATUS='FINAL' THEN 1 ELSE 0 END),0),
            NVL(SUM(CASE WHEN RECORD_TYPE='FINAL' AND BENEFIT_STATUS='PAID' THEN 1 ELSE 0 END),0),
            NVL(SUM(CASE WHEN RECORD_TYPE='FINAL' THEN PAYABLE_AMT ELSE 0 END),0),
-           NVL(SUM(CASE WHEN RECORD_TYPE='FINAL' THEN OPT2_PAYABLE_AMT ELSE 0 END),0)
-      INTO v_tc, v_fc, v_pc, v_pay, v_pay2
+           NVL(SUM(CASE WHEN RECORD_TYPE='FINAL' THEN OPT2_PAYABLE_AMT ELSE 0 END),0),
+           NVL(SUM(CASE WHEN RECORD_TYPE='FINAL' THEN NOTICE_NET_PAY ELSE 0 END),0)
+      INTO v_tc, v_fc, v_pc, v_pay, v_pay2, v_payn
       FROM HRM.EMP_SERVICE_BENEFIT
      WHERE (v_dpt IS NULL OR DPT_ID = v_dpt)
        AND (v_emp IS NULL OR EMP_ID = v_emp)
@@ -63,6 +64,7 @@ DECLARE
     apex_json.write('paidCount', v_pc);
     apex_json.write('totalPayableFinal', v_pay);
     apex_json.write('totalPayableFinalOpt2', v_pay2);
+    apex_json.write('totalPayableFinalNotice', v_payn);
     apex_json.close_object;
     apex_json.close_object;
   END;
@@ -120,6 +122,8 @@ DECLARE
     v_elwd DATE; v_mo NUMBER; v_yr NUMBER; v_dy NUMBER;
     v_tb NUMBER; v_st NUMBER; v_py NUMBER;
     v_tb2 NUMBER; v_st2 NUMBER; v_py2 NUMBER;
+    v_nm NUMBER := HRM.PKG_SERVICE_BENEFIT.c_notice_pay_months;
+    v_nt NUMBER; v_ns NUMBER; v_nn NUMBER;
     v_cs VARCHAR2(30); v_cr VARCHAR2(100);
   BEGIN
     v_started := TRUE;
@@ -147,6 +151,14 @@ DECLARE
       v_mo   := HRM.PKG_SERVICE_BENEFIT.get_service_months(r.JDT, v_elwd);
       v_yr   := FLOOR(v_mo / 12);
       v_dy   := HRM.PKG_SERVICE_BENEFIT.get_entitled_days(v_yr, v_mo);
+      IF r.JDT IS NOT NULL AND TRUNC(v_elwd) >= TRUNC(r.JDT) AND r.ABASIC > 0 THEN
+        v_nt := HRM.PKG_SERVICE_BENEFIT.calc_notice_pay(r.ABASIC, v_nm);
+        v_ns := CASE WHEN v_nt > 10 THEN 10 ELSE 0 END;
+        v_nn := v_nt - v_ns;
+      ELSE
+        v_nt := 0; v_ns := 0; v_nn := 0;
+      END IF;
+
       IF v_mo >= 3 AND r.ABASIC > 0 THEN
         v_tb  := HRM.PKG_SERVICE_BENEFIT.calc_option1_benefit(v_yr, v_mo, r.ABASIC);
         v_st  := CASE WHEN v_tb > 10 THEN 10 ELSE 0 END;
@@ -163,8 +175,8 @@ DECLARE
       ELSIF r.SB_EMP_ID IS NOT NULL THEN v_cs := 'IN_QUEUE'; v_cr := 'In Queue (' || r.QST || ')';
       ELSIF r.JDT IS NULL THEN v_cs := 'INELIGIBLE'; v_cr := 'No Joining Date';
       ELSIF TRUNC(v_elwd) < TRUNC(r.JDT) THEN v_cs := 'INELIGIBLE'; v_cr := 'LWD < Joining Date';
-      ELSIF v_mo < 3 THEN v_cs := 'INELIGIBLE'; v_cr := 'Service < 3 Months';
       ELSIF r.ABASIC <= 0 THEN v_cs := 'INELIGIBLE'; v_cr := 'Basic Salary = 0';
+      ELSIF v_mo < 3 THEN v_cs := 'NOTICE_ONLY'; v_cr := 'Notice Pay Only (< 3 Mon)';
       ELSIF v_yr = 0 THEN v_cs := 'ELIGIBLE'; v_cr := 'Eligible (3-11 Mon)';
       ELSE v_cs := 'ELIGIBLE'; v_cr := 'Eligible (Active)'; END IF;
 
@@ -182,6 +194,7 @@ DECLARE
       apex_json.write('entitledDays', v_dy);
       apex_json.write('totalBenefit', v_tb); apex_json.write('stampAmt', v_st); apex_json.write('payableAmt', v_py);
       apex_json.write('opt2TotalBenefit', v_tb2); apex_json.write('opt2StampAmt', v_st2); apex_json.write('opt2PayableAmt', v_py2);
+      apex_json.write('noticePayMonths', v_nm); apex_json.write('noticeTotalSalary', v_nt); apex_json.write('noticeStampAmt', v_ns); apex_json.write('noticeNetPay', v_nn);
       apex_json.write('sbEmpId', r.SB_EMP_ID); apex_json.write('queueStatus', r.QST);
       apex_json.write('finalCnt', r.FCNT); apex_json.write('checkState', v_cs);
       apex_json.write('checkReason', v_cr); apex_json.write('remarks', r.QREM);
@@ -196,7 +209,7 @@ DECLARE
     v_ids t_num; v_errs t_str;
     v_sv PLS_INTEGER := 0; v_sk PLS_INTEGER := 0; v_ec PLS_INTEGER := 0;
     v_eid NUMBER; v_lwd DATE; v_sep VARCHAR2(10); v_rem VARCHAR2(500);
-    v_code VARCHAR2(50); v_st CHAR(1); v_jdt DATE; v_bas NUMBER; v_c NUMBER; v_mo NUMBER;
+    v_code VARCHAR2(50); v_st CHAR(1); v_jdt DATE; v_bas NUMBER; v_c NUMBER;
     PROCEDURE add_err(p_m VARCHAR2) IS BEGIN v_sk := v_sk + 1; v_ec := v_ec + 1; v_errs(v_ec) := p_m; END;
   BEGIN
     FOR i IN 1 .. apex_application.g_f01.COUNT LOOP
@@ -224,9 +237,7 @@ DECLARE
         SELECT COUNT(1) INTO v_c FROM HRM.EMP_SB_EMPLOYEE WHERE EMP_ID = v_eid AND STATUS != 'CANCELLED';
         IF v_c > 0 THEN add_err(v_code||': Already in Queue.'); CONTINUE; END IF;
         IF v_jdt IS NULL OR TRUNC(v_lwd) < TRUNC(v_jdt) THEN add_err(v_code||': Invalid LWD/Joining Date.'); CONTINUE; END IF;
-
-        v_mo := HRM.PKG_SERVICE_BENEFIT.get_service_months(v_jdt, v_lwd);
-        IF v_mo < 3 OR v_bas <= 0 THEN add_err(v_code||': Service < 3 months or Basic = 0.'); CONTINUE; END IF;
+        IF v_bas <= 0 THEN add_err(v_code||': Basic Salary = 0.'); CONTINUE; END IF;
 
         INSERT INTO HRM.EMP_SB_EMPLOYEE (EMP_ID, EMP_CODE, LAST_WORKING_DAY, ENDED_STATUS, STATUS, REMARKS, CREATED_DATE, CREATED_BY)
         VALUES (v_eid, v_code, v_lwd, v_sep, 'PENDING', v_rem, SYSDATE, v_user);
@@ -250,6 +261,7 @@ DECLARE
     v_flt VARCHAR2(30) := UPPER(NVL(TRIM(apex_application.g_x04), 'ACTIVE_QUEUE'));
     v_dsg NUMBER := n(apex_application.g_x05);
     v_mo NUMBER; v_yr NUMBER; v_dy NUMBER; v_tb NUMBER; v_py NUMBER; v_tb2 NUMBER; v_py2 NUMBER;
+    v_nt NUMBER; v_nn NUMBER;
   BEGIN
     v_started := TRUE;
     apex_json.open_object; apex_json.write('status', 'OK'); apex_json.open_array('rows');
@@ -277,6 +289,12 @@ DECLARE
       v_mo := HRM.PKG_SERVICE_BENEFIT.get_service_months(r.JDT, r.LWD);
       v_yr := FLOOR(v_mo / 12);
       v_dy := HRM.PKG_SERVICE_BENEFIT.get_entitled_days(v_yr, v_mo);
+      IF r.JDT IS NOT NULL AND TRUNC(r.LWD) >= TRUNC(r.JDT) AND r.ABASIC > 0 THEN
+        v_nt := HRM.PKG_SERVICE_BENEFIT.calc_notice_pay(r.ABASIC);
+        v_nn := v_nt - CASE WHEN v_nt > 10 THEN 10 ELSE 0 END;
+      ELSE
+        v_nt := 0; v_nn := 0;
+      END IF;
       IF v_mo >= 3 AND r.ABASIC > 0 THEN
         v_tb  := HRM.PKG_SERVICE_BENEFIT.calc_option1_benefit(v_yr, v_mo, r.ABASIC);
         v_py  := v_tb - CASE WHEN v_tb > 10 THEN 10 ELSE 0 END;
@@ -302,6 +320,8 @@ DECLARE
       apex_json.write('entitledDays', v_dy);
       apex_json.write('payableAmt', v_py);
       apex_json.write('opt2PayableAmt', v_py2);
+      apex_json.write('noticeTotalSalary', v_nt);
+      apex_json.write('noticeNetPay', v_nn);
       apex_json.write('remarks', r.REMARKS); apex_json.write('finalCnt', r.FCNT); apex_json.write('tempCnt', r.TCNT);
       apex_json.close_object;
     END LOOP;
@@ -324,8 +344,8 @@ DECLARE
     IF v_est != 'A' THEN RAISE_APPLICATION_ERROR(-20103, 'Employee is no longer ACTIVE.'); END IF;
     SELECT COUNT(1) INTO v_fc FROM HRM.EMP_SERVICE_BENEFIT WHERE EMP_ID = v_eid AND RECORD_TYPE='FINAL';
     IF v_fc > 0 THEN RAISE_APPLICATION_ERROR(-20104, 'Employee is already Final Submitted.'); END IF;
-    IF HRM.PKG_SERVICE_BENEFIT.get_service_months(v_jdt, v_lwd) < 3 THEN
-      RAISE_APPLICATION_ERROR(-20105, 'Last Working Day results in < 3 completed months of service.');
+    IF v_jdt IS NOT NULL AND TRUNC(v_lwd) < TRUNC(v_jdt) THEN
+      RAISE_APPLICATION_ERROR(-20105, 'Last Working Day cannot be earlier than the Joining Date.');
     END IF;
 
     UPDATE HRM.EMP_SB_EMPLOYEE SET LAST_WORKING_DAY = v_lwd, ENDED_STATUS = v_sep, REMARKS = v_rem WHERE SB_EMP_ID = v_id;
@@ -363,7 +383,7 @@ DECLARE
       END IF;
     END LOOP;
     COMMIT;
-    ok_msg((CASE WHEN p_mode='FINAL' THEN 'Final Submit (Option 1 + Option 2)' ELSE 'TEMP Calculation (Option 1 + Option 2)' END) || ' completed: ' || v_tp || ' processed, ' || v_ts || ' skipped.');
+    ok_msg((CASE WHEN p_mode='FINAL' THEN 'Final Submit (Option 1 + Option 2 + Notice Pay)' ELSE 'TEMP Calculation (Option 1 + Option 2 + Notice Pay)' END) || ' completed: ' || v_tp || ' processed, ' || v_ts || ' skipped.');
   END;
 
   PROCEDURE p_load_benefits IS
@@ -380,6 +400,7 @@ DECLARE
              AGROSS, ABASIC, DAILY_WAGES_RATE, ENTITLED_DAYS,
              TOTAL_BENEFIT, STAMP_AMT, PAYABLE_AMT,
              OPT2_TOTAL_BENEFIT, OPT2_STAMP_AMT, OPT2_PAYABLE_AMT,
+             NOTICE_PAY_MONTHS, NOTICE_TOTAL_SALARY, NOTICE_STAMP_AMT, NOTICE_NET_PAY,
              PAID_DATE, REMARKS
         FROM HRM.V_EMP_SERVICE_BENEFIT
        WHERE (v_dpt IS NULL OR DPT_ID = v_dpt)
@@ -402,6 +423,7 @@ DECLARE
       apex_json.write('dailyRate', r.DAILY_WAGES_RATE); apex_json.write('entitledDays', r.ENTITLED_DAYS);
       apex_json.write('totalBenefit', r.TOTAL_BENEFIT); apex_json.write('stampAmt', r.STAMP_AMT); apex_json.write('payableAmt', r.PAYABLE_AMT);
       apex_json.write('opt2TotalBenefit', r.OPT2_TOTAL_BENEFIT); apex_json.write('opt2StampAmt', r.OPT2_STAMP_AMT); apex_json.write('opt2PayableAmt', r.OPT2_PAYABLE_AMT);
+      apex_json.write('noticePayMonths', r.NOTICE_PAY_MONTHS); apex_json.write('noticeTotalSalary', r.NOTICE_TOTAL_SALARY); apex_json.write('noticeStampAmt', r.NOTICE_STAMP_AMT); apex_json.write('noticeNetPay', r.NOTICE_NET_PAY);
       apex_json.write('paidDateDisp', TO_CHAR(r.PAID_DATE,'DD-MON-YYYY')); apex_json.write('remarks', r.REMARKS);
       apex_json.close_object;
     END LOOP;
@@ -419,7 +441,7 @@ BEGIN
     WHEN 'APPLY_TEMP'            THEN p_apply('TEMP');
     WHEN 'APPLY_FINAL'           THEN p_apply('FINAL');
     WHEN 'LOAD_BENEFITS'         THEN p_load_benefits;
-    WHEN 'FINALIZE_TEMP_ROW'     THEN HRM.PKG_SERVICE_BENEFIT.finalize_temp(n(apex_application.g_x02), v_user); COMMIT; ok_msg('Record final submitted and locked (Option 1 + Option 2).');
+    WHEN 'FINALIZE_TEMP_ROW'     THEN HRM.PKG_SERVICE_BENEFIT.finalize_temp(n(apex_application.g_x02), v_user); COMMIT; ok_msg('Record final submitted and locked (Option 1 + Option 2 + Notice Pay).');
     WHEN 'DELETE_TEMP_ROW'       THEN HRM.PKG_SERVICE_BENEFIT.delete_temp(n(apex_application.g_x02)); COMMIT; ok_msg('Temporary record deleted.');
     WHEN 'CLEAR_ALL_TEMP'        THEN HRM.PKG_SERVICE_BENEFIT.clear_all_temp(n(apex_application.g_x02), NULL); COMMIT; ok_msg('Temporary calculations cleared (Final records untouched).');
     WHEN 'MARK_PAID_ROW'         THEN HRM.PKG_SERVICE_BENEFIT.mark_paid(n(apex_application.g_x02), dt(apex_application.g_x03, SYSDATE), SUBSTR(TRIM(apex_application.g_x04),1,500), v_user); COMMIT; ok_msg('Record marked as PAID.');

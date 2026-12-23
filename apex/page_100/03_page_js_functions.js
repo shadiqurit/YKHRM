@@ -82,10 +82,10 @@ window.YKSB = (function () {
     var b = Number(basic || 0);
     var jp = parseDateStr(joinStr), lp = parseDateStr(lwdStr);
     if (!jp || !lp) {
-      return { months: 0, years: 0, days: 0, opt1Total: 0, opt1Payable: 0, opt2Total: 0, opt2Payable: 0, dateErr: false };
+      return { months: 0, years: 0, days: 0, opt1Total: 0, opt1Payable: 0, opt2Total: 0, opt2Payable: 0, noticeMonths: 2, noticeTotal: 0, noticeNetPay: 0, dateErr: false };
     }
     if (lp.y < jp.y || (lp.y === jp.y && (lp.m < jp.m || (lp.m === jp.m && lp.d < jp.d)))) {
-      return { months: 0, years: 0, days: 0, opt1Total: 0, opt1Payable: 0, opt2Total: 0, opt2Payable: 0, dateErr: true };
+      return { months: 0, years: 0, days: 0, opt1Total: 0, opt1Payable: 0, opt2Total: 0, opt2Payable: 0, noticeMonths: 2, noticeTotal: 0, noticeNetPay: 0, dateErr: true };
     }
     var totalMonths = (lp.y - jp.y) * 12 + (lp.m - jp.m) - (lp.d < jp.d ? 1 : 0);
     var lastDayJ = new Date(jp.y, jp.m, 0).getDate();
@@ -96,15 +96,17 @@ window.YKSB = (function () {
     if (totalMonths < 0) totalMonths = 0;
     var y = Math.floor(totalMonths / 12);
     var days = y >= 10 ? 30 : y >= 4 ? 15 : (y >= 1 || totalMonths >= 3) ? 7 : 0;
+    var noticeTot = b > 0 ? Math.round(b * 2) : 0;
+    var noticeNet = noticeTot - (noticeTot > 10 ? 10 : 0);
     if (totalMonths < 3 || !days || b <= 0) {
-      return { months: totalMonths, years: y, days: days, opt1Total: 0, opt1Payable: 0, opt2Total: 0, opt2Payable: 0, dateErr: false };
+      return { months: totalMonths, years: y, days: days, opt1Total: 0, opt1Payable: 0, opt2Total: 0, opt2Payable: 0, noticeMonths: 2, noticeTotal: noticeTot, noticeNetPay: noticeNet, dateErr: false };
     }
     // 3 to 11 months: Option 1 treated as 1 year (7 days), Option 2 gets 1 month Basic Salary
     var opt1Tot = y === 0 ? Math.round(1 * (b / 30) * 7) : Math.round(y * (b / 30) * days);
     var opt2Tot = y === 0 ? Math.round(b) : Math.round(y * b);
     var opt1Pay = opt1Tot - (opt1Tot > 10 ? 10 : 0);
     var opt2Pay = opt2Tot - (opt2Tot > 10 ? 10 : 0);
-    return { months: totalMonths, years: y, days: days, opt1Total: opt1Tot, opt1Payable: opt1Pay, opt2Total: opt2Tot, opt2Payable: opt2Pay, dateErr: false };
+    return { months: totalMonths, years: y, days: days, opt1Total: opt1Tot, opt1Payable: opt1Pay, opt2Total: opt2Tot, opt2Payable: opt2Pay, noticeMonths: 2, noticeTotal: noticeTot, noticeNetPay: noticeNet, dateErr: false };
   }
 
   /* ---- Reusable Inline-Search Popup LOV Widget ---- */
@@ -394,6 +396,7 @@ window.YKSB = (function () {
       txt("yk-kpi-paid", fmt(k.paidCount));
       txt("yk-kpi-payable", fmt(k.totalPayableFinal));
       txt("yk-kpi-payable-opt2", fmt(k.totalPayableFinalOpt2));
+      txt("yk-kpi-payable-notice", fmt(k.totalPayableFinalNotice));
     });
   }
 
@@ -434,11 +437,11 @@ window.YKSB = (function () {
     var dpt = val("yk-dpt-id"), dsg = val("yk-dsg-id"), emp = val("yk-emp-id"), tb = $("yk-tbody-select");
     if (!dpt && !dsg && !emp) {
       S.activeRows = [];
-      if (tb) tb.innerHTML = '<tr><td colspan="14" class="yk-empty">Select a <strong>Department / Section</strong>, <strong>Designation</strong>, or <strong>Active Employee</strong> above.</td></tr>';
+      if (tb) tb.innerHTML = '<tr><td colspan="15" class="yk-empty">Select a <strong>Department / Section</strong>, <strong>Designation</strong>, or <strong>Active Employee</strong> above.</td></tr>';
       txt("yk-tab-cnt-select", "0");
       return updateSelSum();
     }
-    if (tb) tb.innerHTML = '<tr><td colspan="14" class="yk-empty">Loading active employees &amp; running auto-check...</td></tr>';
+    if (tb) tb.innerHTML = '<tr><td colspan="15" class="yk-empty">Loading active employees &amp; running auto-check...</td></tr>';
     ajax({ x01: "LOAD_ACTIVE_EMPLOYEES", x02: dpt, x03: emp, x04: val("yk-default-lwd") || todayDmy(), x05: dsg }, function (r) {
       S.activeRows = r.rows || [];
       renderActive();
@@ -448,33 +451,37 @@ window.YKSB = (function () {
   function renderActive() {
     var tb = $("yk-tbody-select"); if (!tb) return;
     var q = val("yk-sel-search").trim().toLowerCase(), flt = val("yk-sel-filter") || "ALL";
-    var ec = 0, qc = 0, ic = 0, list = [];
+    var ec = 0, nc = 0, qc = 0, ic = 0, list = [];
     S.activeRows.forEach(function (r) {
       if (r.checkState === "ELIGIBLE") ec++;
+      else if (r.checkState === "NOTICE_ONLY") nc++;
       else if (r.checkState === "IN_QUEUE" || r.checkState === "FINALIZED") qc++;
       else ic++;
+      if (flt === "SELECTABLE" && r.checkState !== "ELIGIBLE" && r.checkState !== "NOTICE_ONLY") return;
       if (flt === "ELIGIBLE" && r.checkState !== "ELIGIBLE") return;
+      if (flt === "NOTICE_ONLY" && r.checkState !== "NOTICE_ONLY") return;
       if (flt === "IN_QUEUE" && r.checkState !== "IN_QUEUE" && r.checkState !== "FINALIZED") return;
       if (flt === "INELIGIBLE" && r.checkState !== "INELIGIBLE") return;
       if (q && (r.empCode + " " + r.empName + " " + (r.desigName || "") + " " + (r.secName || "")).toLowerCase().indexOf(q) < 0) return;
       list.push(r);
     });
-    txt("yk-tab-cnt-select", String(ec));
+    txt("yk-tab-cnt-select", String(ec + nc));
     if ($("yk-sel-pills"))
-      $("yk-sel-pills").innerHTML = '<span class="yk-badge yk-b-green">Eligible: ' + ec + '</span><span class="yk-badge yk-b-blue">In Queue/Final: ' + qc + '</span><span class="yk-badge yk-b-red">Not Eligible: ' + ic + "</span>";
+      $("yk-sel-pills").innerHTML = '<span class="yk-badge yk-b-green">SB + Notice: ' + ec + '</span><span class="yk-badge yk-b-purple">Notice Only: ' + nc + '</span><span class="yk-badge yk-b-blue">In Queue/Final: ' + qc + '</span><span class="yk-badge yk-b-red">Not Eligible: ' + ic + "</span>";
     if (!list.length) {
-      tb.innerHTML = '<tr><td colspan="14" class="yk-empty">No matching active employees found.</td></tr>';
+      tb.innerHTML = '<tr><td colspan="15" class="yk-empty">No matching active employees found.</td></tr>';
       if ($("yk-sel-chk-all")) $("yk-sel-chk-all").checked = false;
       return updateSelSum();
     }
     var h = "";
     list.forEach(function (r, i) {
-      var ok = r.checkState === "ELIGIBLE", locked = r.checkState === "IN_QUEUE" || r.checkState === "FINALIZED";
+      var ok = r.checkState === "ELIGIBLE" || r.checkState === "NOTICE_ONLY";
+      var locked = r.checkState === "IN_QUEUE" || r.checkState === "FINALIZED";
       var trCls = r.checkState === "INELIGIBLE" ? "yk-row-inelig" : locked ? "yk-row-queued" : "";
-      var bCls = ok ? "yk-b-green" : r.checkState === "FINALIZED" ? "yk-b-indigo" : r.checkState === "IN_QUEUE" ? "yk-b-blue" : "yk-b-red";
+      var bCls = r.checkState === "ELIGIBLE" ? "yk-b-green" : r.checkState === "NOTICE_ONLY" ? "yk-b-purple" : r.checkState === "FINALIZED" ? "yk-b-indigo" : r.checkState === "IN_QUEUE" ? "yk-b-blue" : "yk-b-red";
       var daysDisp = String(r.entitledDays);
       h += '<tr class="' + trCls + '" data-emp-id="' + r.empId + '">' +
-        '<td><input type="checkbox" class="yk-sel-chk" value="' + r.empId + '" data-payable="' + r.payableAmt + '" data-payable-opt2="' + (r.opt2PayableAmt || 0) + '"' + (ok ? "" : " disabled") + " /></td>" +
+        '<td><input type="checkbox" class="yk-sel-chk" value="' + r.empId + '" data-payable="' + r.payableAmt + '" data-payable-opt2="' + (r.opt2PayableAmt || 0) + '" data-payable-notice="' + (r.noticeNetPay || 0) + '"' + (ok ? "" : " disabled") + " /></td>" +
         "<td>" + (i + 1) + "</td><td><strong>" + esc(r.empCode) + "</strong></td>" +
         '<td class="yk-td-left"><div class="yk-emp-name">' + esc(r.empName) + '</div><div class="yk-emp-desig">' + esc(r.desigName) + "</div></td>" +
         '<td class="yk-td-left">' + esc(r.secName) + "</td><td>" + esc(r.joiningDateDisp || "-") + "</td>" +
@@ -484,6 +491,7 @@ window.YKSB = (function () {
         '<td class="yk-cell-days">' + esc(daysDisp) + "</td>" +
         '<td class="yk-td-right yk-cell-pay"><strong>' + fmt(r.payableAmt) + '</strong></td>' +
         '<td class="yk-td-right yk-cell-pay2"><strong>' + fmt(r.opt2PayableAmt) + '</strong></td>' +
+        '<td class="yk-td-right yk-cell-pay-notice"><strong>' + fmt(r.noticeNetPay) + '</strong></td>' +
         '<td class="yk-cell-status"><span class="yk-badge ' + bCls + '">' + esc(r.checkReason) + "</span></td>" +
         "<td>" + (!locked ? '<input type="text" class="yk-inp-sm yk-sel-rem" maxlength="400" placeholder="Remarks" value="' + esc(r.remarks) + '" />' : "<small>" + esc(r.remarks) + "</small>") + "</td></tr>";
     });
@@ -502,21 +510,27 @@ window.YKSB = (function () {
     r.lwdIso = p.iso; r.lwdDisp = p.dmy;
     var c = calcBenefit(r.joiningDateDisp || r.joiningDateIso, p.dmy, r.abasic);
     r.serviceMonths = c.months; r.serviceYears = c.years; r.entitledDays = c.days;
-    r.payableAmt = c.opt1Payable; r.opt2PayableAmt = c.opt2Payable;
+    r.payableAmt = c.opt1Payable; r.opt2PayableAmt = c.opt2Payable; r.noticeNetPay = c.noticeNetPay;
     tr.querySelector(".yk-cell-yrs").textContent = fmtSvc(c.years, c.months);
     tr.querySelector(".yk-cell-days").textContent = String(c.days);
     tr.querySelector(".yk-cell-pay").innerHTML = "<strong>" + fmt(c.opt1Payable) + "</strong>";
     tr.querySelector(".yk-cell-pay2").innerHTML = "<strong>" + fmt(c.opt2Payable) + "</strong>";
+    tr.querySelector(".yk-cell-pay-notice").innerHTML = "<strong>" + fmt(c.noticeNetPay) + "</strong>";
     var chk = tr.querySelector(".yk-sel-chk"), st = tr.querySelector(".yk-cell-status");
-    var err = c.dateErr ? "LWD < Joining Date" : c.months < 3 ? "Service < 3 Months" : Number(r.abasic) <= 0 ? "Basic Salary = 0" : "";
+    var err = c.dateErr ? "LWD < Joining Date" : Number(r.abasic) <= 0 ? "Basic Salary = 0" : "";
     if (err) {
       r.checkState = "INELIGIBLE"; r.checkReason = err;
-      chk.checked = false; chk.disabled = true; chk.dataset.payable = "0"; chk.dataset.payableOpt2 = "0";
+      chk.checked = false; chk.disabled = true; chk.dataset.payable = "0"; chk.dataset.payableOpt2 = "0"; chk.dataset.payableNotice = "0";
       st.innerHTML = '<span class="yk-badge yk-b-red">' + esc(err) + "</span>";
       tr.className = "yk-row-inelig";
+    } else if (c.months < 3) {
+      r.checkState = "NOTICE_ONLY"; r.checkReason = "Notice Pay Only (< 3 Mon)";
+      chk.disabled = false; chk.dataset.payable = "0"; chk.dataset.payableOpt2 = "0"; chk.dataset.payableNotice = String(c.noticeNetPay);
+      st.innerHTML = '<span class="yk-badge yk-b-purple">' + esc(r.checkReason) + "</span>";
+      tr.className = "";
     } else {
       r.checkState = "ELIGIBLE"; r.checkReason = c.years === 0 ? "Eligible (3-11 Mon)" : "Eligible (Active)";
-      chk.disabled = false; chk.dataset.payable = String(c.opt1Payable); chk.dataset.payableOpt2 = String(c.opt2Payable);
+      chk.disabled = false; chk.dataset.payable = String(c.opt1Payable); chk.dataset.payableOpt2 = String(c.opt2Payable); chk.dataset.payableNotice = String(c.noticeNetPay);
       st.innerHTML = '<span class="yk-badge yk-b-green">' + esc(r.checkReason) + "</span>";
       tr.className = "";
     }
@@ -524,14 +538,16 @@ window.YKSB = (function () {
   }
 
   function updateSelSum() {
-    var boxes = document.querySelectorAll("#yk-tbody-select .yk-sel-chk:checked"), tot1 = 0, tot2 = 0;
+    var boxes = document.querySelectorAll("#yk-tbody-select .yk-sel-chk:checked"), tot1 = 0, tot2 = 0, totN = 0;
     boxes.forEach(function (b) {
       tot1 += Number(b.dataset.payable || 0);
       tot2 += Number(b.dataset.payableOpt2 || 0);
+      totN += Number(b.dataset.payableNotice || 0);
     });
     txt("yk-sel-count", String(boxes.length));
     txt("yk-sel-payable", fmt(tot1));
     txt("yk-sel-payable-opt2", fmt(tot2));
+    txt("yk-sel-payable-notice", fmt(totN));
     if ($("yk-btn-save-queue")) $("yk-btn-save-queue").disabled = !boxes.length;
   }
 
@@ -559,7 +575,7 @@ window.YKSB = (function () {
   /* ---- TAB 2: Service Benefit Queue & Apply ---- */
   function loadQueue() {
     var tb = $("yk-tbody-queue");
-    if (tb) tb.innerHTML = '<tr><td colspan="15" class="yk-empty">Loading Service Benefit Queue...</td></tr>';
+    if (tb) tb.innerHTML = '<tr><td colspan="16" class="yk-empty">Loading Service Benefit Queue...</td></tr>';
     ajax({ x01: "LOAD_QUEUE", x02: val("yk-dpt-id"), x03: val("yk-emp-id"), x04: val("yk-q-status") || "ACTIVE_QUEUE", x05: val("yk-dsg-id") }, function (r) {
       S.queueRows = r.rows || [];
       renderQueue();
@@ -576,7 +592,7 @@ window.YKSB = (function () {
     });
     txt("yk-tab-cnt-queue", String(pc));
     if (!list.length) {
-      tb.innerHTML = '<tr><td colspan="15" class="yk-empty">No employees in the Service Benefit Queue for this filter.</td></tr>';
+      tb.innerHTML = '<tr><td colspan="16" class="yk-empty">No employees in the Service Benefit Queue for this filter.</td></tr>';
       if ($("yk-q-chk-all")) $("yk-q-chk-all").checked = false;
       return updateQueueSum();
     }
@@ -588,7 +604,7 @@ window.YKSB = (function () {
         : '<span class="yk-badge ' + (r.queueStatus === "PENDING" ? "yk-b-amber" : r.queueStatus === "CALCULATED" ? "yk-b-blue" : r.queueStatus === "ENDED" ? "yk-b-green" : "yk-b-slate") + '">' + esc(r.queueStatus) + "</span>";
       var sepOpts = ["", "R", "T", "L", "O"].map(function (v) { return '<option value="' + v + '"' + ((r.endedStatus || "") === v ? " selected" : "") + ">" + (v || "-") + "</option>"; }).join("");
       h += '<tr data-sb-emp-id="' + r.sbEmpId + '" data-emp-id="' + r.empId + '">' +
-        '<td><input type="checkbox" class="yk-q-chk" value="' + r.empId + '" data-payable="' + r.payableAmt + '" data-payable-opt2="' + (r.opt2PayableAmt || 0) + '"' + (canApply ? "" : " disabled") + " /></td>" +
+        '<td><input type="checkbox" class="yk-q-chk" value="' + r.empId + '" data-payable="' + r.payableAmt + '" data-payable-opt2="' + (r.opt2PayableAmt || 0) + '" data-payable-notice="' + (r.noticeNetPay || 0) + '"' + (canApply ? "" : " disabled") + " /></td>" +
         "<td>" + (i + 1) + "</td><td><strong>" + esc(r.empCode) + "</strong></td>" +
         '<td class="yk-td-left"><div class="yk-emp-name">' + esc(r.empName) + '</div><div class="yk-emp-desig">' + esc(r.desigName) + "</div></td>" +
         '<td class="yk-td-left">' + esc(r.secName) + "</td><td>" + esc(r.joiningDateDisp || "-") + "</td>" +
@@ -596,6 +612,7 @@ window.YKSB = (function () {
         '<td class="yk-q-yrs">' + esc(fmtSvc(r.serviceYears, r.serviceMonths)) + '</td><td class="yk-td-right">' + fmtBasic(r.abasic, r.deptType) + '</td>' +
         '<td class="yk-td-right yk-q-pay"><strong>' + fmt(r.payableAmt) + "</strong></td>" +
         '<td class="yk-td-right yk-q-pay2"><strong>' + fmt(r.opt2PayableAmt) + "</strong></td>" +
+        '<td class="yk-td-right yk-q-pay-notice"><strong>' + fmt(r.noticeNetPay) + "</strong></td>" +
         "<td>" + (canEdit ? '<select class="yk-inp-sm yk-q-sep">' + sepOpts + "</select>" : esc(r.endedStatus || "-")) + "</td>" +
         "<td>" + st + (r.tempCnt > 0 && !r.finalCnt ? ' <span class="yk-badge yk-b-amber">TEMP</span>' : "") + "</td>" +
         "<td>" + (canEdit ? '<input type="text" class="yk-inp-sm yk-q-rem" maxlength="400" value="' + esc(r.remarks) + '" />' : "<small>" + esc(r.remarks) + "</small>") + "</td>" +
@@ -612,14 +629,16 @@ window.YKSB = (function () {
   }
 
   function updateQueueSum() {
-    var boxes = document.querySelectorAll("#yk-tbody-queue .yk-q-chk:checked"), tot1 = 0, tot2 = 0;
+    var boxes = document.querySelectorAll("#yk-tbody-queue .yk-q-chk:checked"), tot1 = 0, tot2 = 0, totN = 0;
     boxes.forEach(function (b) {
       tot1 += Number(b.dataset.payable || 0);
       tot2 += Number(b.dataset.payableOpt2 || 0);
+      totN += Number(b.dataset.payableNotice || 0);
     });
     txt("yk-q-count", String(boxes.length));
     txt("yk-q-payable", fmt(tot1));
     txt("yk-q-payable-opt2", fmt(tot2));
+    txt("yk-q-payable-notice", fmt(totN));
     if ($("yk-btn-apply-temp")) $("yk-btn-apply-temp").disabled = !boxes.length;
     if ($("yk-btn-apply-final")) $("yk-btn-apply-final").disabled = !boxes.length;
   }
@@ -639,8 +658,8 @@ window.YKSB = (function () {
     };
     if (mode !== "FINAL") return run();
     openModal({
-      title: "Confirm Final Submit (Both Options)",
-      body: "<p>Final Submit Service Benefit (<strong>Option 1 + Option 2</strong>) for <strong>" + ids.length + '</strong> active employee(s)?</p><p style="color:#b91c1c;margin-top:8px;"><strong>Warning:</strong> Final submitted records are permanently locked and cannot be deleted or edited.</p>',
+      title: "Confirm Final Submit (All Options)",
+      body: "<p>Final Submit Service Benefit (<strong>Option 1 + Option 2</strong>) &amp; <strong>Notice Pay (2 Months Basic)</strong> for <strong>" + ids.length + '</strong> active employee(s)?</p><p style="color:#b91c1c;margin-top:8px;"><strong>Warning:</strong> Final submitted records are permanently locked and cannot be deleted or edited.</p>',
       okText: "Final Submit & Lock", okCls: "yk-btn-primary",
       onOk: function () { closeModal(); run(); }
     });
@@ -649,7 +668,7 @@ window.YKSB = (function () {
   /* ---- TAB 3: Processed Benefits ---- */
   function loadBenefits() {
     var tb = $("yk-tbody-benefits");
-    if (tb) tb.innerHTML = '<tr><td colspan="17" class="yk-empty">Loading processed benefits...</td></tr>';
+    if (tb) tb.innerHTML = '<tr><td colspan="19" class="yk-empty">Loading processed benefits...</td></tr>';
     ajax({ x01: "LOAD_BENEFITS", x02: val("yk-dpt-id"), x03: val("yk-emp-id"), x04: val("yk-dsg-id") }, function (r) {
       S.benefitRows = r.rows || [];
       renderBenefits();
@@ -668,13 +687,13 @@ window.YKSB = (function () {
     });
     txt("yk-tab-cnt-benefits", String(S.benefitRows.length));
     if (!list.length) {
-      tb.innerHTML = '<tr><td colspan="17" class="yk-empty">No processed Service Benefit records found.</td></tr>';
+      tb.innerHTML = '<tr><td colspan="19" class="yk-empty">No processed Service Benefit &amp; Notice Pay records found.</td></tr>';
       return;
     }
     var h = "";
     list.forEach(function (r, i) {
       var nm = esc(r.empCode + " - " + r.empName);
-      var paySummary = "Opt 1: " + fmt(r.payableAmt) + " / Opt 2: " + fmt(r.opt2PayableAmt);
+      var paySummary = "Opt 1: " + fmt(r.payableAmt) + " / Opt 2: " + fmt(r.opt2PayableAmt) + " / Notice Pay: " + fmt(r.noticeNetPay);
       var daysDisp = String(r.entitledDays);
       var act = r.recordType === "TEMP"
         ? (r.isEligibleFinal === "Y" ? '<button type="button" class="yk-btn yk-btn-xs yk-btn-success yk-act-b-final" data-id="' + r.sbId + '" data-name="' + nm + '">Final Submit</button>' : "") +
@@ -692,6 +711,7 @@ window.YKSB = (function () {
         '<td class="yk-td-right">' + fmtBasic(r.abasic, r.deptType) + "</td><td>" + esc(daysDisp) + "</td>" +
         '<td class="yk-td-right">' + fmt(r.totalBenefit) + '</td><td class="yk-td-right"><strong>' + fmt(r.payableAmt) + "</strong></td>" +
         '<td class="yk-td-right">' + fmt(r.opt2TotalBenefit) + '</td><td class="yk-td-right"><strong>' + fmt(r.opt2PayableAmt) + "</strong></td>" +
+        '<td class="yk-td-right">' + fmt(r.noticeTotalSalary) + '</td><td class="yk-td-right"><strong>' + fmt(r.noticeNetPay) + "</strong></td>" +
         "<td>" + esc(r.paidDateDisp || "-") + '</td><td><div class="yk-row-actions">' + act + "</div></td></tr>";
     });
     tb.innerHTML = h;
@@ -837,8 +857,9 @@ window.YKSB = (function () {
           tr.querySelector(".yk-q-yrs").textContent = fmtSvc(c.years, c.months);
           tr.querySelector(".yk-q-pay").innerHTML = "<strong>" + fmt(c.opt1Payable) + "</strong>";
           tr.querySelector(".yk-q-pay2").innerHTML = "<strong>" + fmt(c.opt2Payable) + "</strong>";
+          tr.querySelector(".yk-q-pay-notice").innerHTML = "<strong>" + fmt(c.noticeNetPay) + "</strong>";
           var chk = tr.querySelector(".yk-q-chk");
-          if (chk) { chk.dataset.payable = String(c.opt1Payable); chk.dataset.payableOpt2 = String(c.opt2Payable); }
+          if (chk) { chk.dataset.payable = String(c.opt1Payable); chk.dataset.payableOpt2 = String(c.opt2Payable); chk.dataset.payableNotice = String(c.noticeNetPay); }
           updateQueueSum();
         }
       }
@@ -892,8 +913,8 @@ window.YKSB = (function () {
       var bf = e.target.closest(".yk-act-b-final"), bd = e.target.closest(".yk-act-b-del"), bp = e.target.closest(".yk-act-b-paid");
       if (bf) {
         openModal({
-          title: "Final Submit (Both Options)", okText: "Final Submit", okCls: "yk-btn-success",
-          body: "<p>Promote <strong>" + esc(bf.dataset.name) + '</strong> to <strong>FINAL</strong> (locks both Option 1 &amp; Option 2)?</p><p style="color:#b91c1c;margin-top:8px;">Once finalized, it is locked permanently.</p>',
+          title: "Final Submit (All Options)", okText: "Final Submit", okCls: "yk-btn-success",
+          body: "<p>Promote <strong>" + esc(bf.dataset.name) + '</strong> to <strong>FINAL</strong> (locks Option 1, Option 2 &amp; Notice Pay)?</p><p style="color:#b91c1c;margin-top:8px;">Once finalized, it is locked permanently.</p>',
           onOk: function () { closeModal(); ajax({ x01: "FINALIZE_TEMP_ROW", x02: bf.dataset.id }, function (r) { toast("ok", esc(r.message)); refreshAll(); }); }
         });
       } else if (bd) {

@@ -2,36 +2,44 @@
    03_PKG_SERVICE_BENEFIT.sql
    Package HRM.PKG_SERVICE_BENEFIT (Business Logic & Data Processing Only)
 
-   Dual Calculation Rules (BOTH computed & stored on every TEMP/FINAL record):
+   Calculation Rules (Option 1, Option 2 & Notice Pay computed & stored on
+   every TEMP/FINAL record):
    - Eligibility: ACTIVE employees (EMP_STATUS = 'A', not in EMP_ENDED) with
-     service >= 3 completed months and ABASIC > 0.
-   - Service 3 to 11 months (0 completed years):
-       * Option 1 (Page 101) : Treated as 1 year -> 7 days (ENTITLED_DAYS = 7,
-                               TOTAL_BENEFIT = ROUND(1 * (ABASIC / 30) * 7))
-       * Option 2 (Page 102) : 1 Month Basic Salary (OPT2_TOTAL_BENEFIT = ROUND(ABASIC))
-   - Option 1 (Page 101 — Slab-Based, for >= 1 completed year):
-       * 1-3 completed years  : 7 days / year
-       * 4-9 completed years  : 15 days / year
-       * 10+ completed years  : 30 days / year
-       * TOTAL_BENEFIT = ROUND(SERVICE_YEARS * (ABASIC / 30) * ENTITLED_DAYS)
-   - Option 2 (Page 102 — Basic by Years, for >= 1 completed year):
-       * OPT2_TOTAL_BENEFIT = ROUND(SERVICE_YEARS * ABASIC)
+     valid JOINING_DATE <= LAST_WORKING_DAY and ABASIC > 0 (or TYPE = 'P').
+   - Service Benefit (Option 1 — Page 101 & Option 2 — Page 102):
+       * < 3 months           : Not eligible for Service Benefit (amounts = 0;
+                                excluded from Page 101 & Page 102 reports)
+       * 3 to 11 months       : Option 1 = Treated as 1 year -> 7 days
+                                           ROUND(1 * (ABASIC / 30) * 7)
+                                Option 2 = 1 Month Basic Salary (ROUND(ABASIC))
+       * 1-3 completed years  : Option 1 = 7 days / year
+       * 4-9 completed years  : Option 1 = 15 days / year
+       * 10+ completed years  : Option 1 = 30 days / year
+       * >= 1 completed year  : Option 2 = ROUND(SERVICE_YEARS * ABASIC)
+   - Notice Pay (Page 103):
+       * EVERY employee (any service length) gets 2 Months Basic Salary:
+         NOTICE_PAY_MONTHS   = 2
+         NOTICE_TOTAL_SALARY = ROUND(ABASIC * 2)
+         NOTICE_STAMP_AMT    = 10 if NOTICE_TOTAL_SALARY > 10, else 0
+         NOTICE_NET_PAY      = NOTICE_TOTAL_SALARY - NOTICE_STAMP_AMT
    - Production-Based Override (HRM.PR_DEPARTMENT.TYPE = 'P', linked via
      HRM.PR_EMPLOYEE_LIST.SEC_ID = HRM.PR_DEPARTMENT.DPT_ID):
        * Gross Salary (AGROSS) and Basic Salary (ABASIC) are BOTH overridden
-         to 9000 for BOTH Option 1 and Option 2.
-   - Stamp: 10 if Total Benefit > 10, else 0.
+         to 9000 for Option 1, Option 2, and Notice Pay.
+   - Stamp: 10 if Total > 10, else 0.
 
-   Note: Page 101 (Option 1) and Page 102 (Option 2) PL/SQL Dynamic Content
-         reports are kept separate in apex/page_101_report.sql and
-         apex/page_102_report.sql for easy manual CSS/HTML adjustments.
+   Note: Page 101 (Option 1), Page 102 (Option 2), and Page 103 (Notice Pay)
+         PL/SQL Dynamic Content reports are kept separate in apex/page_101_report.sql,
+         apex/page_102_report.sql, and apex/page_103_report.sql for easy manual
+         CSS/HTML adjustments.
    ============================================================================ */
 
 CREATE OR REPLACE PACKAGE HRM.PKG_SERVICE_BENEFIT
 AS
-    c_company_name   CONSTANT VARCHAR2 (100) := 'Y. K. Knitwear Limited';
-    c_stamp_amount   CONSTANT NUMBER := 10;
-    c_prod_salary    CONSTANT NUMBER := 9000;
+    c_company_name        CONSTANT VARCHAR2 (100) := 'Y. K. Knitwear Limited';
+    c_stamp_amount        CONSTANT NUMBER := 10;
+    c_prod_salary         CONSTANT NUMBER := 9000;
+    c_notice_pay_months   CONSTANT NUMBER := 2;
 
     FUNCTION is_production_emp (
         p_emp_id   IN NUMBER)
@@ -62,6 +70,11 @@ AS
         p_service_years    IN NUMBER,
         p_service_months   IN NUMBER,
         p_abasic           IN NUMBER)
+        RETURN NUMBER;
+
+    FUNCTION calc_notice_pay (
+        p_abasic          IN NUMBER,
+        p_notice_months   IN NUMBER DEFAULT c_notice_pay_months)
         RETURN NUMBER;
 
     -- Temporary / test calculation (ACTIVE employees only; computes BOTH Option 1 & Option 2):
@@ -237,6 +250,20 @@ AS
         RETURN ROUND (p_service_years * p_abasic);
     END calc_option2_benefit;
 
+    FUNCTION calc_notice_pay (
+        p_abasic          IN NUMBER,
+        p_notice_months   IN NUMBER DEFAULT c_notice_pay_months)
+        RETURN NUMBER
+    IS
+    BEGIN
+        IF NVL (p_abasic, 0) <= 0 OR NVL (p_notice_months, 0) <= 0
+        THEN
+            RETURN 0;
+        END IF;
+
+        RETURN ROUND (p_abasic * p_notice_months);
+    END calc_notice_pay;
+
     PROCEDURE process_temp (
         p_calc_date       IN     DATE DEFAULT NULL,
         p_dpt_id          IN     NUMBER DEFAULT NULL,
@@ -259,6 +286,10 @@ AS
         v_opt2_total       NUMBER;
         v_opt2_stamp       NUMBER;
         v_opt2_payable     NUMBER;
+        v_notice_months    NUMBER;
+        v_notice_total     NUMBER;
+        v_notice_stamp     NUMBER;
+        v_notice_net       NUMBER;
         v_final_exists     NUMBER;
         v_remarks          VARCHAR2 (500);
     BEGIN
@@ -336,26 +367,35 @@ AS
                 v_remarks := NVL (rec.REMARKS, 'Temporary calculation (service benefit queue)');
             END IF;
 
-            v_service_months := get_service_months (rec.JOINING_DATE, v_lwd);
-            v_service_years  := FLOOR (v_service_months / 12);
-            v_entitled_days  := get_entitled_days (v_service_years, v_service_months);
-
-            IF v_service_months < 3 OR v_entitled_days = 0 OR rec.ABASIC <= 0
+            IF rec.JOINING_DATE IS NULL
+               OR v_lwd IS NULL
+               OR TRUNC (v_lwd) < TRUNC (rec.JOINING_DATE)
+               OR rec.ABASIC <= 0
             THEN
                 p_skipped_cnt := p_skipped_cnt + 1;
                 CONTINUE;
             END IF;
 
-            -- Option 1 (Page 101)
+            v_service_months := get_service_months (rec.JOINING_DATE, v_lwd);
+            v_service_years  := FLOOR (v_service_months / 12);
+            v_entitled_days  := get_entitled_days (v_service_years, v_service_months);
+
+            -- Option 1 (Page 101; 0 when < 3 months)
             v_daily_rate    := ROUND (rec.ABASIC / 30, 2);
             v_total_benefit := calc_option1_benefit (v_service_years, v_service_months, rec.ABASIC);
             v_stamp_amt     := CASE WHEN v_total_benefit > c_stamp_amount THEN c_stamp_amount ELSE 0 END;
             v_payable_amt   := v_total_benefit - v_stamp_amt;
 
-            -- Option 2 (Page 102)
+            -- Option 2 (Page 102; 0 when < 3 months)
             v_opt2_total    := calc_option2_benefit (v_service_years, v_service_months, rec.ABASIC);
             v_opt2_stamp    := CASE WHEN v_opt2_total > c_stamp_amount THEN c_stamp_amount ELSE 0 END;
             v_opt2_payable  := v_opt2_total - v_opt2_stamp;
+
+            -- Notice Pay (Page 103; EVERY employee gets 2 months basic)
+            v_notice_months := c_notice_pay_months;
+            v_notice_total  := calc_notice_pay (rec.ABASIC, v_notice_months);
+            v_notice_stamp  := CASE WHEN v_notice_total > c_stamp_amount THEN c_stamp_amount ELSE 0 END;
+            v_notice_net    := v_notice_total - v_notice_stamp;
 
             -- Replace any existing TEMP test calculation for this employee
             DELETE FROM HRM.EMP_SERVICE_BENEFIT
@@ -386,6 +426,10 @@ AS
                 OPT2_TOTAL_BENEFIT,
                 OPT2_STAMP_AMT,
                 OPT2_PAYABLE_AMT,
+                NOTICE_PAY_MONTHS,
+                NOTICE_TOTAL_SALARY,
+                NOTICE_STAMP_AMT,
+                NOTICE_NET_PAY,
                 RECORD_TYPE,
                 BENEFIT_STATUS,
                 PROCESS_DATE,
@@ -415,6 +459,10 @@ AS
                 v_opt2_total,
                 v_opt2_stamp,
                 v_opt2_payable,
+                v_notice_months,
+                v_notice_total,
+                v_notice_stamp,
+                v_notice_net,
                 'TEMP',
                 'TEMP',
                 SYSDATE,
@@ -446,6 +494,10 @@ AS
         v_opt2_total       NUMBER;
         v_opt2_stamp       NUMBER;
         v_opt2_payable     NUMBER;
+        v_notice_months    NUMBER;
+        v_notice_total     NUMBER;
+        v_notice_stamp     NUMBER;
+        v_notice_net       NUMBER;
         v_final_exists     NUMBER;
     BEGIN
         p_processed_cnt := 0;
@@ -506,26 +558,35 @@ AS
                 CONTINUE;
             END IF;
 
-            v_service_months := get_service_months (rec.JOINING_DATE, rec.LAST_WORKING_DAY);
-            v_service_years  := FLOOR (v_service_months / 12);
-            v_entitled_days  := get_entitled_days (v_service_years, v_service_months);
-
-            IF v_service_months < 3 OR v_entitled_days = 0 OR rec.ABASIC <= 0
+            IF rec.JOINING_DATE IS NULL
+               OR rec.LAST_WORKING_DAY IS NULL
+               OR TRUNC (rec.LAST_WORKING_DAY) < TRUNC (rec.JOINING_DATE)
+               OR rec.ABASIC <= 0
             THEN
                 p_skipped_cnt := p_skipped_cnt + 1;
                 CONTINUE;
             END IF;
 
-            -- Option 1 (Page 101)
+            v_service_months := get_service_months (rec.JOINING_DATE, rec.LAST_WORKING_DAY);
+            v_service_years  := FLOOR (v_service_months / 12);
+            v_entitled_days  := get_entitled_days (v_service_years, v_service_months);
+
+            -- Option 1 (Page 101; 0 when < 3 months)
             v_daily_rate    := ROUND (rec.ABASIC / 30, 2);
             v_total_benefit := calc_option1_benefit (v_service_years, v_service_months, rec.ABASIC);
             v_stamp_amt     := CASE WHEN v_total_benefit > c_stamp_amount THEN c_stamp_amount ELSE 0 END;
             v_payable_amt   := v_total_benefit - v_stamp_amt;
 
-            -- Option 2 (Page 102)
+            -- Option 2 (Page 102; 0 when < 3 months)
             v_opt2_total    := calc_option2_benefit (v_service_years, v_service_months, rec.ABASIC);
             v_opt2_stamp    := CASE WHEN v_opt2_total > c_stamp_amount THEN c_stamp_amount ELSE 0 END;
             v_opt2_payable  := v_opt2_total - v_opt2_stamp;
+
+            -- Notice Pay (Page 103; EVERY employee gets 2 months basic)
+            v_notice_months := c_notice_pay_months;
+            v_notice_total  := calc_notice_pay (rec.ABASIC, v_notice_months);
+            v_notice_stamp  := CASE WHEN v_notice_total > c_stamp_amount THEN c_stamp_amount ELSE 0 END;
+            v_notice_net    := v_notice_total - v_notice_stamp;
 
             -- Clean up any previous TEMP test row for this employee before Final Submit
             DELETE FROM HRM.EMP_SERVICE_BENEFIT
@@ -556,6 +617,10 @@ AS
                 OPT2_TOTAL_BENEFIT,
                 OPT2_STAMP_AMT,
                 OPT2_PAYABLE_AMT,
+                NOTICE_PAY_MONTHS,
+                NOTICE_TOTAL_SALARY,
+                NOTICE_STAMP_AMT,
+                NOTICE_NET_PAY,
                 RECORD_TYPE,
                 BENEFIT_STATUS,
                 PROCESS_DATE,
@@ -587,6 +652,10 @@ AS
                 v_opt2_total,
                 v_opt2_stamp,
                 v_opt2_payable,
+                v_notice_months,
+                v_notice_total,
+                v_notice_stamp,
+                v_notice_net,
                 'FINAL',
                 'FINAL',
                 SYSDATE,
@@ -623,6 +692,10 @@ AS
         v_opt2_total       NUMBER;
         v_opt2_stamp       NUMBER;
         v_opt2_payable     NUMBER;
+        v_notice_months    NUMBER;
+        v_notice_total     NUMBER;
+        v_notice_stamp     NUMBER;
+        v_notice_net       NUMBER;
     BEGIN
         SELECT EMP_ID, RECORD_TYPE
           INTO v_emp_id, v_rec_type
@@ -673,56 +746,70 @@ AS
         )
         LOOP
             v_found_active   := TRUE;
+
+            IF rec.JOINING_DATE IS NULL
+               OR rec.LAST_WORKING_DAY IS NULL
+               OR TRUNC (rec.LAST_WORKING_DAY) < TRUNC (rec.JOINING_DATE)
+               OR rec.ABASIC <= 0
+            THEN
+                RAISE_APPLICATION_ERROR (
+                    -20002,
+                    'Employee is not eligible for Final Submit (invalid Joining Date / LWD or ABASIC <= 0).');
+            END IF;
+
             v_service_months := get_service_months (rec.JOINING_DATE, rec.LAST_WORKING_DAY);
             v_service_years  := FLOOR (v_service_months / 12);
             v_entitled_days  := get_entitled_days (v_service_years, v_service_months);
 
-            IF v_service_months < 3 OR rec.ABASIC <= 0
-            THEN
-                RAISE_APPLICATION_ERROR (
-                    -20002,
-                    'Employee is not eligible for Final Service Benefit (service < 3 months or ABASIC <= 0).');
-            END IF;
-
-            -- Option 1 (Page 101)
+            -- Option 1 (Page 101; 0 when < 3 months)
             v_daily_rate    := ROUND (rec.ABASIC / 30, 2);
             v_total_benefit := calc_option1_benefit (v_service_years, v_service_months, rec.ABASIC);
             v_stamp_amt     := CASE WHEN v_total_benefit > c_stamp_amount THEN c_stamp_amount ELSE 0 END;
             v_payable_amt   := v_total_benefit - v_stamp_amt;
 
-            -- Option 2 (Page 102)
+            -- Option 2 (Page 102; 0 when < 3 months)
             v_opt2_total    := calc_option2_benefit (v_service_years, v_service_months, rec.ABASIC);
             v_opt2_stamp    := CASE WHEN v_opt2_total > c_stamp_amount THEN c_stamp_amount ELSE 0 END;
             v_opt2_payable  := v_opt2_total - v_opt2_stamp;
 
+            -- Notice Pay (Page 103; EVERY employee gets 2 months basic)
+            v_notice_months := c_notice_pay_months;
+            v_notice_total  := calc_notice_pay (rec.ABASIC, v_notice_months);
+            v_notice_stamp  := CASE WHEN v_notice_total > c_stamp_amount THEN c_stamp_amount ELSE 0 END;
+            v_notice_net    := v_notice_total - v_notice_stamp;
+
             UPDATE HRM.EMP_SERVICE_BENEFIT
-               SET SB_EMP_ID          = rec.SB_EMP_ID,
-                   EMP_CODE           = rec.EMP_CODE,
-                   DPT_ID             = rec.DPT_ID,
-                   DSG_ID             = rec.DSG_ID,
-                   EMP_NAME           = rec.EMP_NAME,
-                   DESIG_NAME         = rec.DESIG_NAME,
-                   SEC_NAME           = rec.SEC_NAME,
-                   ENDED_STATUS       = rec.ENDED_STATUS,
-                   JOINING_DATE       = rec.JOINING_DATE,
-                   LAST_WORKING_DAY   = rec.LAST_WORKING_DAY,
-                   SERVICE_MONTHS     = v_service_months,
-                   SERVICE_YEARS      = v_service_years,
-                   AGROSS             = rec.AGROSS,
-                   ABASIC             = rec.ABASIC,
-                   DAILY_WAGES_RATE   = v_daily_rate,
-                   ENTITLED_DAYS      = v_entitled_days,
-                   TOTAL_BENEFIT      = v_total_benefit,
-                   STAMP_AMT          = v_stamp_amt,
-                   PAYABLE_AMT        = v_payable_amt,
-                   OPT2_TOTAL_BENEFIT = v_opt2_total,
-                   OPT2_STAMP_AMT     = v_opt2_stamp,
-                   OPT2_PAYABLE_AMT   = v_opt2_payable,
-                   RECORD_TYPE        = 'FINAL',
-                   BENEFIT_STATUS     = 'FINAL',
-                   FINALIZED_DATE     = SYSDATE,
-                   FINALIZED_BY       = v_user,
-                   REMARKS            = rec.REMARKS
+               SET SB_EMP_ID           = rec.SB_EMP_ID,
+                   EMP_CODE            = rec.EMP_CODE,
+                   DPT_ID              = rec.DPT_ID,
+                   DSG_ID              = rec.DSG_ID,
+                   EMP_NAME            = rec.EMP_NAME,
+                   DESIG_NAME          = rec.DESIG_NAME,
+                   SEC_NAME            = rec.SEC_NAME,
+                   ENDED_STATUS        = rec.ENDED_STATUS,
+                   JOINING_DATE        = rec.JOINING_DATE,
+                   LAST_WORKING_DAY    = rec.LAST_WORKING_DAY,
+                   SERVICE_MONTHS      = v_service_months,
+                   SERVICE_YEARS       = v_service_years,
+                   AGROSS              = rec.AGROSS,
+                   ABASIC              = rec.ABASIC,
+                   DAILY_WAGES_RATE    = v_daily_rate,
+                   ENTITLED_DAYS       = v_entitled_days,
+                   TOTAL_BENEFIT       = v_total_benefit,
+                   STAMP_AMT           = v_stamp_amt,
+                   PAYABLE_AMT         = v_payable_amt,
+                   OPT2_TOTAL_BENEFIT  = v_opt2_total,
+                   OPT2_STAMP_AMT      = v_opt2_stamp,
+                   OPT2_PAYABLE_AMT    = v_opt2_payable,
+                   NOTICE_PAY_MONTHS   = v_notice_months,
+                   NOTICE_TOTAL_SALARY = v_notice_total,
+                   NOTICE_STAMP_AMT    = v_notice_stamp,
+                   NOTICE_NET_PAY      = v_notice_net,
+                   RECORD_TYPE         = 'FINAL',
+                   BENEFIT_STATUS      = 'FINAL',
+                   FINALIZED_DATE      = SYSDATE,
+                   FINALIZED_BY        = v_user,
+                   REMARKS             = rec.REMARKS
              WHERE SB_ID = p_sb_id;
 
             UPDATE HRM.EMP_SB_EMPLOYEE

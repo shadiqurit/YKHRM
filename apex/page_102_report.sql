@@ -381,7 +381,8 @@ BEGIN
         FOR sec IN (
             SELECT DISTINCT DPT_ID, NVL (SEC_NAME, 'N/A') AS SEC_NAME
               FROM HRM.V_EMP_SERVICE_BENEFIT_ELIGIBLE
-             WHERE (v_from_date IS NULL OR TRUNC (LAST_WORKING_DAY) >= TRUNC (v_from_date))
+             WHERE SERVICE_MONTHS >= 3
+               AND (v_from_date IS NULL OR TRUNC (LAST_WORKING_DAY) >= TRUNC (v_from_date))
                AND (v_to_date IS NULL OR TRUNC (LAST_WORKING_DAY) <= TRUNC (v_to_date))
                AND (v_dpt_id IS NULL OR DPT_ID = v_dpt_id)
                AND (v_emp_id IS NULL OR EMP_ID = v_emp_id)
@@ -406,7 +407,8 @@ BEGIN
                        OPT2_STAMP_AMT,
                        OPT2_PAYABLE_AMT
                   FROM HRM.V_EMP_SERVICE_BENEFIT_ELIGIBLE
-                 WHERE NVL (DPT_ID, -1) = NVL (sec.DPT_ID, -1)
+                 WHERE SERVICE_MONTHS >= 3
+                   AND NVL (DPT_ID, -1) = NVL (sec.DPT_ID, -1)
                    AND (v_from_date IS NULL OR TRUNC (LAST_WORKING_DAY) >= TRUNC (v_from_date))
                    AND (v_to_date IS NULL OR TRUNC (LAST_WORKING_DAY) <= TRUNC (v_to_date))
                    AND (v_emp_id IS NULL OR EMP_ID = v_emp_id)
@@ -436,6 +438,7 @@ BEGIN
             SELECT DISTINCT DPT_ID, NVL (SEC_NAME, 'N/A') AS SEC_NAME
               FROM HRM.V_EMP_SERVICE_BENEFIT
              WHERE RECORD_TYPE = v_mode
+               AND SERVICE_MONTHS >= 3
                AND (v_from_date IS NULL OR TRUNC (LAST_WORKING_DAY) >= TRUNC (v_from_date))
                AND (v_to_date IS NULL OR TRUNC (LAST_WORKING_DAY) <= TRUNC (v_to_date))
                AND (v_dpt_id IS NULL OR DPT_ID = v_dpt_id)
@@ -462,6 +465,7 @@ BEGIN
                        OPT2_PAYABLE_AMT
                   FROM HRM.V_EMP_SERVICE_BENEFIT
                  WHERE RECORD_TYPE = v_mode
+                   AND SERVICE_MONTHS >= 3
                    AND NVL (DPT_ID, -1) = NVL (sec.DPT_ID, -1)
                    AND (v_from_date IS NULL OR TRUNC (LAST_WORKING_DAY) >= TRUNC (v_from_date))
                    AND (v_to_date IS NULL OR TRUNC (LAST_WORKING_DAY) <= TRUNC (v_to_date))

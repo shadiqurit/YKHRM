@@ -2,29 +2,34 @@
    02_V_EMP_SERVICE_BENEFIT.sql
    Views for:
    1. HRM.V_EMP_SERVICE_BENEFIT          - All processed TEMP & FINAL records
-                                           (includes BOTH Option 1 & Option 2)
+                                           (includes Option 1, Option 2 & Notice Pay)
    2. HRM.V_EMP_SERVICE_BENEFIT_ELIGIBLE - Active employees stored in
-                                           HRM.EMP_SB_EMPLOYEE who are eligible
-                                           for FINAL service benefit (service
-                                           >= 3 months, not yet finalized).
-                                           Computes BOTH Option 1 (Page 101)
-                                           and Option 2 (Page 102).
+                                           HRM.EMP_SB_EMPLOYEE who are not yet
+                                           finalized. Computes Option 1 (Page 101),
+                                           Option 2 (Page 102), and Notice Pay
+                                           (Page 103).
 
-   Calculation Rules (Both Options):
-   - Service 3 to 11 months (0 completed years):
-       * Option 1 (Page 101) : Treated as 1 year -> 7 days (ROUND((ABASIC / 30) * 7))
-       * Option 2 (Page 102) : 1 Month Basic Salary (ROUND(ABASIC))
-   - Option 1 (Page 101 — Slab-Based, for >= 1 completed year):
-       * 1-3 completed years  : 7 days / year
-       * 4-9 completed years  : 15 days / year
-       * 10+ completed years  : 30 days / year
-   - Option 2 (Page 102 — Basic by Years, for >= 1 completed year):
-       * >= 1 completed year  : Completed Years * Basic Salary
+   Calculation Rules:
+   - Service Benefit (Option 1 — Page 101 & Option 2 — Page 102):
+       * < 3 months           : Not eligible for Service Benefit (0)
+       * 3 to 11 months       : Option 1 = Treated as 1 year -> 7 days
+                                           ROUND(1 * (ABASIC / 30) * 7)
+                                Option 2 = 1 Month Basic Salary (ROUND(ABASIC))
+       * 1-3 completed years  : Option 1 = 7 days / year
+       * 4-9 completed years  : Option 1 = 15 days / year
+       * 10+ completed years  : Option 1 = 30 days / year
+       * >= 1 completed year  : Option 2 = Completed Years * Basic Salary
+   - Notice Pay (Page 103):
+       * EVERY employee (any service length) gets 2 Months Basic Salary:
+         NOTICE_PAY_MONTHS   = 2
+         NOTICE_TOTAL_SALARY = ROUND(ABASIC * 2)
+         NOTICE_STAMP_AMT    = 10 if NOTICE_TOTAL_SALARY > 10, else 0
+         NOTICE_NET_PAY      = NOTICE_TOTAL_SALARY - NOTICE_STAMP_AMT
    - Production-Based Override (HRM.PR_DEPARTMENT.TYPE = 'P', linked via
      HRM.PR_EMPLOYEE_LIST.SEC_ID = HRM.PR_DEPARTMENT.DPT_ID):
        * Gross Salary (AGROSS) and Basic Salary (ABASIC) are BOTH overridden
-         to 9000 for BOTH Option 1 and Option 2.
-   - Stamp: 10 if Total Service Benefit > 10, else 0.
+         to 9000 for Option 1, Option 2, and Notice Pay.
+   - Stamp: 10 if Total > 10, else 0.
    ============================================================================ */
 
 CREATE OR REPLACE FORCE VIEW HRM.V_EMP_SERVICE_BENEFIT
@@ -65,6 +70,10 @@ AS
            sb.OPT2_TOTAL_BENEFIT,
            sb.OPT2_STAMP_AMT,
            sb.OPT2_PAYABLE_AMT,
+           sb.NOTICE_PAY_MONTHS,
+           sb.NOTICE_TOTAL_SALARY,
+           sb.NOTICE_STAMP_AMT,
+           sb.NOTICE_NET_PAY,
            sb.RECORD_TYPE,
            sb.BENEFIT_STATUS,
            sb.PROCESS_DATE,
@@ -113,9 +122,17 @@ AS
            CASE WHEN calc.OPT2_TOTAL_BENEFIT > 10 THEN 10 ELSE 0 END AS OPT2_STAMP_AMT,
            calc.OPT2_TOTAL_BENEFIT - CASE WHEN calc.OPT2_TOTAL_BENEFIT > 10 THEN 10 ELSE 0 END
                AS OPT2_PAYABLE_AMT,
+           calc.NOTICE_PAY_MONTHS,
+           calc.NOTICE_TOTAL_SALARY,
+           CASE WHEN calc.NOTICE_TOTAL_SALARY > 10 THEN 10 ELSE 0 END AS NOTICE_STAMP_AMT,
+           calc.NOTICE_TOTAL_SALARY - CASE WHEN calc.NOTICE_TOTAL_SALARY > 10 THEN 10 ELSE 0 END
+               AS NOTICE_NET_PAY,
            calc.REMARKS
       FROM (SELECT base.*,
                    CASE
+                       WHEN base.SERVICE_MONTHS < 3
+                       THEN
+                           0
                        WHEN base.SERVICE_YEARS = 0 AND base.SERVICE_MONTHS BETWEEN 3 AND 11
                        THEN
                            ROUND (1 * (base.ABASIC / 30) * 7)
@@ -124,13 +141,18 @@ AS
                    END
                        AS TOTAL_BENEFIT,
                    CASE
+                       WHEN base.SERVICE_MONTHS < 3
+                       THEN
+                           0
                        WHEN base.SERVICE_YEARS = 0 AND base.SERVICE_MONTHS BETWEEN 3 AND 11
                        THEN
                            ROUND (base.ABASIC)
                        ELSE
                            ROUND (base.SERVICE_YEARS * base.ABASIC)
                    END
-                       AS OPT2_TOTAL_BENEFIT
+                       AS OPT2_TOTAL_BENEFIT,
+                   2 AS NOTICE_PAY_MONTHS,
+                   ROUND (base.ABASIC * 2) AS NOTICE_TOTAL_SALARY
               FROM (SELECT sbe.SB_EMP_ID,
                            v.EMP_ID,
                            v.EMP_CODE,
@@ -198,5 +220,4 @@ AS
                                    (SELECT 1
                                       FROM HRM.EMP_SERVICE_BENEFIT sb
                                      WHERE sb.EMP_ID = v.EMP_ID
-                                       AND sb.RECORD_TYPE = 'FINAL')) base
-             WHERE base.SERVICE_MONTHS >= 3) calc;
+                                       AND sb.RECORD_TYPE = 'FINAL')) base) calc;

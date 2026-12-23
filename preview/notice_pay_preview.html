@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Notice Pay Salary Sheet — Print Preview (Page 103)</title>
+  <style id="sb-report-style">
+    body { margin: 16px; background: #e5e7eb; }
+    .sb-toolbar { max-width: 1120px; margin: 0 auto 14px auto; display: flex; gap: 10px; align-items: center; }
+    .sb-btn-print { background: #1d4ed8; color: #fff; border: none; padding: 7px 16px; font-size: 13px; font-weight: 600; border-radius: 4px; cursor: pointer; }
+    .sb-btn-print:hover { background: #1e40af; }
+    .sb-btn-preview { background: #0f766e; color: #fff; border: none; padding: 7px 16px; font-size: 13px; font-weight: 600; border-radius: 4px; cursor: pointer; }
+    .sb-btn-preview:hover { background: #115e59; }
+    .sb-sheet { font-family: Arial, Helvetica, sans-serif; color: #000; background: #fff; padding: 18px 22px; max-width: 1120px; min-height: 186mm; margin: 0 auto 24px auto; box-shadow: 0 2px 8px rgba(0,0,0,0.12); display: flex; flex-direction: column; box-sizing: border-box; }
+    .sb-sheet-break { page-break-before: always; break-before: page; }
+    .sb-header { text-align: center; margin-bottom: 6px; line-height: 1.25; break-after: avoid; page-break-after: avoid; }
+    .sb-company { font-size: 15px; font-weight: 700; }
+    .sb-title { font-size: 14px; font-weight: 700; }
+    .sb-period { font-size: 12.5px; font-weight: 700; }
+    .sb-section-bar { display: flex; justify-content: space-between; align-items: baseline; margin: 4px 0 6px 0; break-after: avoid; page-break-after: avoid; }
+    .sb-section-label { font-size: 12.5px; font-weight: 700; margin-left: 20px; }
+    .sb-page-no { font-size: 11px; font-weight: 700; color: #222; }
+    .sb-table { width: 100%; flex: 0 0 auto; table-layout: fixed; border-collapse: separate; border-spacing: 0; border: none; empty-cells: show; font-size: 11px; box-sizing: border-box; }
+    .sb-table thead { display: table-header-group; }
+    .sb-table tbody { display: table-row-group; }
+    .sb-table tr { break-inside: avoid; page-break-inside: avoid; }
+    .sb-table th, .sb-table td { padding: 4px 3px; vertical-align: middle; box-sizing: border-box; word-wrap: break-word; overflow-wrap: break-word; }
+    .sb-table thead th { border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; border-right: 1px solid #000; border-left: none; font-weight: 700; text-align: center; background: #fff; line-height: 1.2; }
+    .sb-table thead th:first-child { border-left: 1.5px solid #000; }
+    .sb-table thead th:last-child { border-right: 1.5px solid #000; }
+    .sb-table thead th.sb-th-split { padding: 0; }
+    .sb-th-top { padding: 5px 6px; border-bottom: 1px solid #000; }
+    .sb-th-bot { padding: 5px 6px; }
+    .sb-table tbody td { border-top: none; border-bottom: 1px solid #000; border-right: 1px solid #000; border-left: none; text-align: center; height: 46px; background: #fff; }
+    .sb-table tbody td:first-child { border-left: 1.5px solid #000; }
+    .sb-table tbody td:last-child { border-right: 1.5px solid #000; }
+    .sb-table tbody tr:last-child td { border-bottom: 1.5px solid #000; }
+    .sb-table tbody td.sb-left { text-align: left; padding-left: 6px; }
+    .sb-table tbody td.sb-name-cell { text-align: left; padding: 0; vertical-align: middle; }
+    .sb-name-top { padding: 5px 6px; border-bottom: 1px solid #000; line-height: 1.2; }
+    .sb-desig-bot { padding: 5px 6px; line-height: 1.2; }
+    .sb-table tbody td.sb-bold { font-weight: 700; }
+    .sb-table tbody tr.sb-total-row td { border-top: 1px solid #000; border-bottom: 1.5px solid #000; font-weight: 700; height: 26px; }
+    .sb-footer { display: flex; justify-content: space-between; flex-shrink: 0; margin: auto 32px 4px 32px; padding-top: 28px; page-break-inside: avoid; break-inside: avoid; }
+    .sb-sig-block { width: 150px; text-align: left; }
+    .sb-sig-line { border-top: 1px solid #000; padding-top: 4px; font-size: 11.5px; font-weight: 700; }
+    @media print {
+      @page { size: A4 landscape; margin: 6mm 8mm; }
+      html, body { margin: 0 !important; padding: 0 !important; width: 100% !important; height: auto !important; overflow: visible !important; background: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .no-print { display: none !important; }
+      #sb-print-area { display: block !important; margin: 0 !important; padding: 0 !important; width: 100% !important; overflow: visible !important; }
+      .sb-sheet { display: flex !important; flex-direction: column !important; padding: 0 !important; margin: 0 !important; width: 100% !important; max-width: none !important; min-height: 186mm !important; height: auto !important; box-shadow: none !important; overflow: visible !important; }
+      .sb-sheet-break { page-break-before: always; break-before: page; }
+      .sb-header { margin-bottom: 3px; line-height: 1.2; }
+      .sb-company { font-size: 14px; }
+      .sb-title { font-size: 13px; }
+      .sb-period { font-size: 12px; }
+      .sb-section-bar { margin: 2px 0 4px 0; }
+      .sb-section-label { font-size: 12px; }
+      .sb-table { width: 100% !important; font-size: 10.5px; }
+      .sb-table th, .sb-table td { padding: 3.5px 3px; }
+      .sb-table thead th.sb-th-split { padding: 0; }
+      .sb-th-top, .sb-th-bot { padding: 4px 5px; }
+      .sb-table tbody td { height: 44px; }
+      .sb-name-top, .sb-desig-bot { padding: 4.5px 5px; line-height: 1.18; }
+      .sb-table tbody tr.sb-total-row td { height: 24px; }
+      .sb-footer { margin: auto 30px 0 30px; padding-top: 24px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="sb-toolbar no-print">
+    <button type="button" class="sb-btn-preview" onclick="sbOpenPrintPreview(false);">Print Preview</button>
+    <button type="button" class="sb-btn-print" onclick="window.print();">Print Notice Pay Salary Sheet</button>
+  </div>
+  <div id="sb-print-area">
+    <div class="sb-sheet">
+      <div class="sb-header">
+        <div class="sb-company">Y. K. Knitwear Limited</div>
+        <div class="sb-title">Notice Pay Salary Sheet</div>
+        <div class="sb-period">Period : As on 25-DEC-2026</div>
+      </div>
+      <div class="sb-section-bar">
+        <div class="sb-section-label">Section : SEWING</div>
+      </div>
+      <table class="sb-table">
+        <colgroup>
+          <col style="width:4%;" />
+          <col style="width:7.5%;" />
+          <col style="width:20%;" />
+          <col style="width:9.5%;" />
+          <col style="width:9%;" />
+          <col style="width:9%;" />
+          <col style="width:8%;" />
+          <col style="width:9.5%;" />
+          <col style="width:5%;" />
+          <col style="width:9.5%;" />
+          <col style="width:9%;" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th>SL</th>
+            <th>Card No</th>
+            <th class="sb-th-split"><div class="sb-th-top">Name</div><div class="sb-th-bot">Designation</div></th>
+            <th>Join Date</th>
+            <th>Gross Salary</th>
+            <th>Basic Salary</th>
+            <th>Notice Pay<br/>Month</th>
+            <th>Total Salary</th>
+            <th>Stamp</th>
+            <th>Net Pay</th>
+            <th class="sb-sig-cell">Signature</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="sb-bold">1</td>
+            <td class="sb-bold">10164</td>
+            <td class="sb-name-cell"><div class="sb-name-top">PROTIMA</div><div class="sb-desig-bot">SEWING OPERATOR</div></td>
+            <td>13-MAR-2026</td>
+            <td>17,100</td>
+            <td>9,767</td>
+            <td>2</td>
+            <td class="sb-bold">19,534</td>
+            <td>10</td>
+            <td class="sb-bold">19,524</td>
+            <td></td>
+          </tr>
+          <tr>
+            <td class="sb-bold">2</td>
+            <td class="sb-bold">10206</td>
+            <td class="sb-name-cell"><div class="sb-name-top">RITA</div><div class="sb-desig-bot">SEWING OPERATOR</div></td>
+            <td>11-AUG-2026</td>
+            <td>18,600</td>
+            <td>10,767</td>
+            <td>2</td>
+            <td class="sb-bold">21,534</td>
+            <td>10</td>
+            <td class="sb-bold">21,524</td>
+            <td></td>
+          </tr>
+          <tr class="sb-total-row">
+            <td></td>
+            <td></td>
+            <td>TOTAL</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>41,068</td>
+            <td></td>
+            <td>41,048</td>
+            <td></td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="sb-footer">
+        <div class="sb-sig-block"><div class="sb-sig-line">Prepared by</div></div>
+        <div class="sb-sig-block"><div class="sb-sig-line">Checked by</div></div>
+        <div class="sb-sig-block"><div class="sb-sig-line">Manager Accounts</div></div>
+        <div class="sb-sig-block"><div class="sb-sig-line">Managing Director</div></div>
+      </div>
+    </div>
+  </div>
+  <script>
+    function sbOpenPrintPreview(autoPrint) {
+      var area = document.getElementById("sb-print-area");
+      var styleEl = document.getElementById("sb-report-style");
+      var w = window.open("", "_blank", "width=1200,height=800");
+      if (!w) { window.print(); return; }
+      w.document.open();
+      w.document.write("<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><title>Notice Pay Salary Sheet - Print Preview</title>");
+      w.document.write("<style>" + styleEl.innerHTML + "</style></head><body>");
+      w.document.write("<div class=\"sb-toolbar no-print\"><button type=\"button\" class=\"sb-btn-print\" onclick=\"window.print();\">Print Now</button><button type=\"button\" class=\"sb-btn-preview\" onclick=\"window.close();\">Close</button></div>");
+      w.document.write("<div id=\"sb-print-area\">" + area.innerHTML + "</div>");
+      w.document.write("</body></html>");
+      w.document.close();
+      if (autoPrint) { w.focus(); setTimeout(function(){ w.print(); }, 300); }
+    }
+  </script>
+</body>
+</html>
