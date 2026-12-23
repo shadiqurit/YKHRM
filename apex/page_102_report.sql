@@ -20,6 +20,7 @@
 
 DECLARE
     c_company_name      CONSTANT VARCHAR2 (100) := 'Y. K. Knitwear Limited';
+    c_rows_per_page     CONSTANT PLS_INTEGER := 11; -- 11 rows per A4 landscape page (fits TOTAL + signatures cleanly)
 
     v_from_date         DATE := TO_DATE (:P102_FROM_DATE, 'DD-MON-YYYY');
     v_to_date           DATE := TO_DATE (:P102_TO_DATE, 'DD-MON-YYYY');
@@ -29,14 +30,33 @@ DECLARE
 
     v_period_label      VARCHAR2 (100);
     v_section_count     PLS_INTEGER := 0;
-    v_sl                PLS_INTEGER;
-    v_sec_total_ben     NUMBER;
-    v_sec_total_stamp   NUMBER;
-    v_sec_total_pay     NUMBER;
+    v_global_page_cnt   PLS_INTEGER := 0;
 
-    PROCEDURE open_section_sheet (
-        p_sec_name   IN VARCHAR2,
-        p_is_first   IN BOOLEAN)
+    TYPE t_emp_rec IS RECORD (
+        EMP_CODE             VARCHAR2 (200),
+        EMP_NAME             VARCHAR2 (1000),
+        DESIG_NAME           VARCHAR2 (1000),
+        JOINING_DATE         DATE,
+        LAST_WORKING_DAY     DATE,
+        SERVICE_MONTHS       NUMBER,
+        SERVICE_YEARS        NUMBER,
+        AGROSS               NUMBER,
+        ABASIC               NUMBER,
+        OPT2_TOTAL_BENEFIT   NUMBER,
+        OPT2_STAMP_AMT       NUMBER,
+        OPT2_PAYABLE_AMT     NUMBER
+    );
+
+    TYPE t_emp_tab IS TABLE OF t_emp_rec INDEX BY PLS_INTEGER;
+
+    v_emps              t_emp_tab;
+    v_idx               PLS_INTEGER;
+
+    PROCEDURE open_page_sheet (
+        p_sec_name      IN VARCHAR2,
+        p_is_first      IN BOOLEAN,
+        p_page_no       IN PLS_INTEGER,
+        p_total_pages   IN PLS_INTEGER)
     IS
     BEGIN
         IF p_is_first
@@ -56,29 +76,49 @@ DECLARE
         htp.p ('    <div class="sb-title">Service Benefit Sheet</div>');
         htp.p ('    <div class="sb-period">' || htf.escape_sc (v_period_label) || '</div>');
         htp.p ('  </div>');
-        htp.p ('  <div class="sb-section-label">Section : ' || htf.escape_sc (NVL (p_sec_name, 'N/A')) || '</div>');
+        htp.p ('  <div class="sb-section-bar">');
+        htp.p ('    <div class="sb-section-label">Section : ' || htf.escape_sc (NVL (p_sec_name, 'N/A')) || '</div>');
+        IF p_total_pages > 1
+        THEN
+            htp.p ('    <div class="sb-page-no">Page ' || p_page_no || ' of ' || p_total_pages || '</div>');
+        END IF;
+        htp.p ('  </div>');
 
         htp.p (q'[
   <table class="sb-table">
+    <colgroup>
+      <col style="width:3.5%;" />
+      <col style="width:7%;" />
+      <col style="width:16.5%;" />
+      <col style="width:8.5%;" />
+      <col style="width:8.5%;" />
+      <col style="width:8.5%;" />
+      <col style="width:8.5%;" />
+      <col style="width:8.5%;" />
+      <col style="width:9%;" />
+      <col style="width:4.5%;" />
+      <col style="width:8.5%;" />
+      <col style="width:8.5%;" />
+    </colgroup>
     <thead>
       <tr>
-        <th style="width:3.5%;">SL</th>
-        <th style="width:7%;">Card No</th>
-        <th style="width:15%;">Name<br/>Designation</th>
-        <th style="width:9%;">Joining Date</th>
-        <th style="width:9%;">Last Working<br/>Day</th>
-        <th style="width:9%;">Service<br/>Length<br/>(Completed<br/>Years)</th>
-        <th style="width:8.5%;">Gross Salary</th>
-        <th style="width:8.5%;">Basic Salary</th>
-        <th style="width:9%;">Total Service<br/>Benefit</th>
-        <th style="width:4.5%;">Stamp</th>
-        <th style="width:8.5%;">Payable<br/>Amount</th>
-        <th class="sb-sig-cell" style="width:8.5%;">Signature</th>
+        <th>SL</th>
+        <th>Card No</th>
+        <th>Name<br/>Designation</th>
+        <th>Joining Date</th>
+        <th>Last Working<br/>Day</th>
+        <th>Service<br/>Length<br/>(Completed<br/>Years)</th>
+        <th>Gross Salary</th>
+        <th>Basic Salary</th>
+        <th>Total Service<br/>Benefit</th>
+        <th>Stamp</th>
+        <th>Payable<br/>Amount</th>
+        <th class="sb-sig-cell">Signature</th>
       </tr>
     </thead>
     <tbody>
 ]');
-    END open_section_sheet;
+    END open_page_sheet;
 
     PROCEDURE print_row (
         p_sl               IN NUMBER,
@@ -125,26 +165,31 @@ DECLARE
         htp.p ('      </tr>');
     END print_row;
 
-    PROCEDURE close_section_sheet (
+    PROCEDURE close_page_sheet (
+        p_is_last_page    IN BOOLEAN,
         p_total_benefit   IN NUMBER,
         p_total_stamp     IN NUMBER,
         p_total_payable   IN NUMBER)
     IS
     BEGIN
-        htp.p ('      <tr class="sb-total-row">');
-        htp.p ('        <td></td>');
-        htp.p ('        <td></td>');
-        htp.p ('        <td>TOTAL</td>');
-        htp.p ('        <td></td>');
-        htp.p ('        <td></td>');
-        htp.p ('        <td></td>');
-        htp.p ('        <td></td>');
-        htp.p ('        <td></td>');
-        htp.p ('        <td>' || TO_CHAR (p_total_benefit, 'FM999,999,990') || '</td>');
-        htp.p ('        <td>' || TO_CHAR (p_total_stamp, 'FM999,999,990') || '</td>');
-        htp.p ('        <td>' || TO_CHAR (p_total_payable, 'FM999,999,990') || '</td>');
-        htp.p ('        <td></td>');
-        htp.p ('      </tr>');
+        IF p_is_last_page
+        THEN
+            htp.p ('      <tr class="sb-total-row">');
+            htp.p ('        <td></td>');
+            htp.p ('        <td></td>');
+            htp.p ('        <td>TOTAL</td>');
+            htp.p ('        <td></td>');
+            htp.p ('        <td></td>');
+            htp.p ('        <td></td>');
+            htp.p ('        <td></td>');
+            htp.p ('        <td></td>');
+            htp.p ('        <td>' || TO_CHAR (p_total_benefit, 'FM999,999,990') || '</td>');
+            htp.p ('        <td>' || TO_CHAR (p_total_stamp, 'FM999,999,990') || '</td>');
+            htp.p ('        <td>' || TO_CHAR (p_total_payable, 'FM999,999,990') || '</td>');
+            htp.p ('        <td></td>');
+            htp.p ('      </tr>');
+        END IF;
+
         htp.p (q'[
     </tbody>
   </table>
@@ -156,7 +201,71 @@ DECLARE
   </div>
 </div>
 ]');
-    END close_section_sheet;
+    END close_page_sheet;
+
+    PROCEDURE render_section_pages (
+        p_sec_name   IN VARCHAR2,
+        p_emps       IN t_emp_tab)
+    IS
+        v_emp_cnt           PLS_INTEGER := p_emps.COUNT;
+        v_total_pages       PLS_INTEGER;
+        v_start_idx         PLS_INTEGER;
+        v_end_idx           PLS_INTEGER;
+        v_sec_total_ben     NUMBER := 0;
+        v_sec_total_stamp   NUMBER := 0;
+        v_sec_total_pay     NUMBER := 0;
+    BEGIN
+        IF v_emp_cnt = 0
+        THEN
+            RETURN;
+        END IF;
+
+        FOR i IN 1 .. v_emp_cnt
+        LOOP
+            v_sec_total_ben   := v_sec_total_ben + NVL (p_emps (i).OPT2_TOTAL_BENEFIT, 0);
+            v_sec_total_stamp := v_sec_total_stamp + NVL (p_emps (i).OPT2_STAMP_AMT, 0);
+            v_sec_total_pay   := v_sec_total_pay + NVL (p_emps (i).OPT2_PAYABLE_AMT, 0);
+        END LOOP;
+
+        v_total_pages := CEIL (v_emp_cnt / c_rows_per_page);
+
+        FOR p IN 1 .. v_total_pages
+        LOOP
+            v_global_page_cnt := v_global_page_cnt + 1;
+            v_start_idx       := (p - 1) * c_rows_per_page + 1;
+            v_end_idx         := LEAST (p * c_rows_per_page, v_emp_cnt);
+
+            open_page_sheet (
+                p_sec_name    => p_sec_name,
+                p_is_first    => (v_global_page_cnt = 1),
+                p_page_no     => p,
+                p_total_pages => v_total_pages);
+
+            FOR i IN v_start_idx .. v_end_idx
+            LOOP
+                print_row (
+                    i,
+                    p_emps (i).EMP_CODE,
+                    p_emps (i).EMP_NAME,
+                    p_emps (i).DESIG_NAME,
+                    p_emps (i).JOINING_DATE,
+                    p_emps (i).LAST_WORKING_DAY,
+                    p_emps (i).SERVICE_MONTHS,
+                    p_emps (i).SERVICE_YEARS,
+                    p_emps (i).AGROSS,
+                    p_emps (i).ABASIC,
+                    p_emps (i).OPT2_TOTAL_BENEFIT,
+                    p_emps (i).OPT2_STAMP_AMT,
+                    p_emps (i).OPT2_PAYABLE_AMT);
+            END LOOP;
+
+            close_page_sheet (
+                p_is_last_page  => (p = v_total_pages),
+                p_total_benefit => v_sec_total_ben,
+                p_total_stamp   => v_sec_total_stamp,
+                p_total_payable => v_sec_total_pay);
+        END LOOP;
+    END render_section_pages;
 BEGIN
     IF v_from_date IS NOT NULL AND v_to_date IS NOT NULL AND TRUNC (v_from_date) != TRUNC (v_to_date)
     THEN
@@ -176,34 +285,57 @@ BEGIN
   .sb-btn-preview { background: #0f766e; color: #fff; border: none; padding: 7px 16px; font-size: 13px; font-weight: 600; border-radius: 4px; cursor: pointer; }
   .sb-btn-preview:hover { background: #115e59; }
   .sb-badge-temp { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; padding: 4px 10px; font-size: 12px; font-weight: 700; border-radius: 4px; }
-  .sb-temp-note { text-align: center; color: #b45309; font-size: 12px; font-weight: 700; margin-bottom: 6px; letter-spacing: 0.4px; }
-  .sb-sheet { font-family: Arial, Helvetica, sans-serif; color: #000; background: #fff; padding: 14px 18px; margin-bottom: 24px; display: flex; flex-direction: column; min-height: 185mm; box-sizing: border-box; }
+  .sb-temp-note { text-align: center; color: #b45309; font-size: 11.5px; font-weight: 700; margin-bottom: 4px; letter-spacing: 0.4px; break-after: avoid; page-break-after: avoid; }
+  .sb-sheet { font-family: Arial, Helvetica, sans-serif; color: #000; background: #fff; padding: 14px 18px; margin-bottom: 24px; display: flex; flex-direction: column; min-height: 186mm; box-sizing: border-box; }
   .sb-sheet-break { page-break-before: always; break-before: page; }
-  .sb-header { text-align: center; margin-bottom: 14px; line-height: 1.35; }
+  .sb-header { text-align: center; margin-bottom: 6px; line-height: 1.25; break-after: avoid; page-break-after: avoid; }
   .sb-company { font-size: 15px; font-weight: 700; }
   .sb-title { font-size: 14px; font-weight: 700; }
-  .sb-period { font-size: 13px; font-weight: 700; }
-  .sb-section-label { font-size: 13px; font-weight: 700; margin: 10px 0 8px 28px; }
-  .sb-table { width: 100%; border-collapse: collapse; border: 1.5px solid #000; font-size: 12px; }
-  .sb-table th, .sb-table td { border: 1px solid #000; padding: 6px 5px; vertical-align: middle; }
-  .sb-table th { font-weight: 700; text-align: center; background: #fff; line-height: 1.25; }
-  .sb-table td { text-align: center; height: 48px; }
-  .sb-table td.sb-left { text-align: left; padding-left: 7px; }
-  .sb-table td.sb-name-cell { text-align: left; padding: 0; vertical-align: middle; }
-  .sb-name-top { padding: 5px 7px; border-bottom: 1px solid #000; line-height: 1.25; }
-  .sb-desig-bot { padding: 5px 7px; line-height: 1.25; }
-  .sb-table td.sb-bold { font-weight: 700; }
-  .sb-table tr.sb-total-row td { border-top: 2px solid #000; font-weight: 700; height: 28px; }
-  .sb-sig-cell { min-width: 95px; }
-  .sb-footer { display: flex; justify-content: space-between; margin: auto 36px 8px 36px; padding-top: 44px; page-break-inside: avoid; break-inside: avoid; }
+  .sb-period { font-size: 12.5px; font-weight: 700; }
+  .sb-section-bar { display: flex; justify-content: space-between; align-items: baseline; margin: 4px 0 6px 0; break-after: avoid; page-break-after: avoid; }
+  .sb-section-label { font-size: 12.5px; font-weight: 700; margin-left: 20px; }
+  .sb-page-no { font-size: 11px; font-weight: 700; color: #222; }
+  .sb-table { width: 100%; flex: 0 0 auto; table-layout: fixed; border-collapse: separate; border-spacing: 0; border: none; empty-cells: show; font-size: 11px; box-sizing: border-box; }
+  .sb-table thead { display: table-header-group; }
+  .sb-table tbody { display: table-row-group; }
+  .sb-table tr { break-inside: avoid; page-break-inside: avoid; }
+  .sb-table th, .sb-table td { padding: 4px 3px; vertical-align: middle; box-sizing: border-box; word-wrap: break-word; overflow-wrap: break-word; }
+  .sb-table thead th { border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; border-right: 1px solid #000; border-left: none; font-weight: 700; text-align: center; background: #fff; line-height: 1.2; }
+  .sb-table thead th:first-child { border-left: 1.5px solid #000; }
+  .sb-table thead th:last-child { border-right: 1.5px solid #000; }
+  .sb-table tbody td { border-top: none; border-bottom: 1px solid #000; border-right: 1px solid #000; border-left: none; text-align: center; height: 46px; background: #fff; }
+  .sb-table tbody td:first-child { border-left: 1.5px solid #000; }
+  .sb-table tbody td:last-child { border-right: 1.5px solid #000; }
+  .sb-table tbody tr:last-child td { border-bottom: 1.5px solid #000; }
+  .sb-table tbody td.sb-left { text-align: left; padding-left: 6px; }
+  .sb-table tbody td.sb-name-cell { text-align: left; padding: 0; vertical-align: middle; }
+  .sb-name-top { padding: 5px 6px; border-bottom: 1px solid #000; line-height: 1.2; }
+  .sb-desig-bot { padding: 5px 6px; line-height: 1.2; }
+  .sb-table tbody td.sb-bold { font-weight: 700; }
+  .sb-table tbody tr.sb-total-row td { border-top: 1px solid #000; border-bottom: 1.5px solid #000; font-weight: 700; height: 26px; }
+  .sb-footer { display: flex; justify-content: space-between; flex-shrink: 0; margin: auto 32px 4px 32px; padding-top: 28px; page-break-inside: avoid; break-inside: avoid; }
   .sb-sig-block { width: 150px; text-align: left; }
-  .sb-sig-line { border-top: 1px solid #000; padding-top: 4px; font-size: 12px; font-weight: 700; }
+  .sb-sig-line { border-top: 1px solid #000; padding-top: 4px; font-size: 11.5px; font-weight: 700; }
   .sb-empty { padding: 28px; text-align: center; font-family: Arial, sans-serif; color: #555; border: 1px dashed #bbb; background: #fafafa; }
   @media print {
-    @page { size: A4 landscape; margin: 10mm; }
+    @page { size: A4 landscape; margin: 6mm 8mm; }
+    html, body { margin: 0 !important; padding: 0 !important; width: 100% !important; height: auto !important; overflow: visible !important; background: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .no-print, .t-Header, .t-Body-nav, .t-Footer, .t-BreadcrumbRegion, .t-Region-header { display: none !important; }
-    body, .t-Body-main, .t-Body-content, .t-Region-body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
-    .sb-sheet { padding: 0; margin: 0; min-height: 185mm; }
+    .t-PageBody, .t-Body, .t-Body-main, .t-Body-content, .t-Body-contentInner, .t-Region, .t-Region-bodyWrap, .t-Region-body, #sb-print-area { display: block !important; position: static !important; margin: 0 !important; padding: 0 !important; width: 100% !important; max-width: none !important; height: auto !important; min-height: 0 !important; overflow: visible !important; border: none !important; box-shadow: none !important; background: #fff !important; }
+    .sb-sheet { display: flex !important; flex-direction: column !important; padding: 0 !important; margin: 0 !important; width: 100% !important; max-width: none !important; min-height: 186mm !important; height: auto !important; box-shadow: none !important; overflow: visible !important; }
+    .sb-sheet-break { page-break-before: always; break-before: page; }
+    .sb-header { margin-bottom: 3px; line-height: 1.2; }
+    .sb-company { font-size: 14px; }
+    .sb-title { font-size: 13px; }
+    .sb-period { font-size: 12px; }
+    .sb-section-bar { margin: 2px 0 4px 0; }
+    .sb-section-label { font-size: 12px; }
+    .sb-table { width: 100% !important; font-size: 10.5px; }
+    .sb-table th, .sb-table td { padding: 3.5px 3px; }
+    .sb-table tbody td { height: 44px; }
+    .sb-name-top, .sb-desig-bot { padding: 4.5px 5px; line-height: 1.18; }
+    .sb-table tbody tr.sb-total-row td { height: 24px; }
+    .sb-footer { margin: auto 30px 0 30px; padding-top: 24px; }
   }
 </style>
 ]');
@@ -216,16 +348,17 @@ BEGIN
     var styleEl = document.getElementById("sb-report-style");
     if (!area) { window.print(); return; }
     var w = window.open("", "_blank", "width=1200,height=800");
+    if (!w) { window.print(); return; }
     w.document.open();
     w.document.write("<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><title>Service Benefit Sheet (Option 2) - Print Preview</title>");
     if (styleEl) { w.document.write("<style>" + styleEl.innerHTML + "</style>"); }
-    w.document.write("<style>body{margin:16px;background:#e5e7eb;} .sb-sheet{box-shadow:0 2px 8px rgba(0,0,0,0.12);max-width:1120px;margin:0 auto 24px auto;} .sb-pv-bar{max-width:1120px;margin:0 auto 12px auto;display:flex;gap:8px;} @media print{body{margin:0;background:#fff;} .sb-sheet{box-shadow:none;max-width:none;margin:0;}}</style>");
+    w.document.write("<style>@media screen{body{margin:16px;background:#e5e7eb;} .sb-sheet{box-shadow:0 2px 8px rgba(0,0,0,0.12);max-width:1120px;margin:0 auto 24px auto;padding:18px 22px;} .sb-pv-bar{max-width:1120px;margin:0 auto 12px auto;display:flex;gap:8px;}}</style>");
     w.document.write("</head><body>");
     w.document.write("<div class=\"sb-pv-bar no-print\"><button type=\"button\" class=\"sb-btn-print\" onclick=\"window.print();\">Print Now</button><button type=\"button\" class=\"sb-btn-preview\" onclick=\"window.close();\">Close</button></div>");
-    w.document.write(area.innerHTML);
+    w.document.write("<div id=\"sb-print-area\">" + area.innerHTML + "</div>");
     w.document.write("</body></html>");
     w.document.close();
-    if (autoPrint) { w.focus(); setTimeout(function(){ w.print(); }, 250); }
+    if (autoPrint) { w.focus(); setTimeout(function(){ w.print(); }, 300); }
   }
 </script>
 ]');
@@ -255,13 +388,9 @@ BEGIN
              ORDER BY NVL (SEC_NAME, 'N/A')
         )
         LOOP
-            v_section_count   := v_section_count + 1;
-            v_sl              := 0;
-            v_sec_total_ben   := 0;
-            v_sec_total_stamp := 0;
-            v_sec_total_pay   := 0;
-
-            open_section_sheet (sec.SEC_NAME, v_section_count = 1);
+            v_section_count := v_section_count + 1;
+            v_emps.DELETE;
+            v_idx := 0;
 
             FOR emp IN (
                 SELECT EMP_CODE,
@@ -284,28 +413,22 @@ BEGIN
                  ORDER BY LAST_WORKING_DAY ASC, EMP_CODE ASC
             )
             LOOP
-                v_sl              := v_sl + 1;
-                v_sec_total_ben   := v_sec_total_ben + emp.OPT2_TOTAL_BENEFIT;
-                v_sec_total_stamp := v_sec_total_stamp + emp.OPT2_STAMP_AMT;
-                v_sec_total_pay   := v_sec_total_pay + emp.OPT2_PAYABLE_AMT;
-
-                print_row (
-                    v_sl,
-                    emp.EMP_CODE,
-                    emp.EMP_NAME,
-                    emp.DESIG_NAME,
-                    emp.JOINING_DATE,
-                    emp.LAST_WORKING_DAY,
-                    emp.SERVICE_MONTHS,
-                    emp.SERVICE_YEARS,
-                    emp.AGROSS,
-                    emp.ABASIC,
-                    emp.OPT2_TOTAL_BENEFIT,
-                    emp.OPT2_STAMP_AMT,
-                    emp.OPT2_PAYABLE_AMT);
+                v_idx                             := v_idx + 1;
+                v_emps (v_idx).EMP_CODE           := emp.EMP_CODE;
+                v_emps (v_idx).EMP_NAME           := emp.EMP_NAME;
+                v_emps (v_idx).DESIG_NAME         := emp.DESIG_NAME;
+                v_emps (v_idx).JOINING_DATE       := emp.JOINING_DATE;
+                v_emps (v_idx).LAST_WORKING_DAY   := emp.LAST_WORKING_DAY;
+                v_emps (v_idx).SERVICE_MONTHS     := emp.SERVICE_MONTHS;
+                v_emps (v_idx).SERVICE_YEARS      := emp.SERVICE_YEARS;
+                v_emps (v_idx).AGROSS             := emp.AGROSS;
+                v_emps (v_idx).ABASIC             := emp.ABASIC;
+                v_emps (v_idx).OPT2_TOTAL_BENEFIT := emp.OPT2_TOTAL_BENEFIT;
+                v_emps (v_idx).OPT2_STAMP_AMT     := emp.OPT2_STAMP_AMT;
+                v_emps (v_idx).OPT2_PAYABLE_AMT   := emp.OPT2_PAYABLE_AMT;
             END LOOP;
 
-            close_section_sheet (v_sec_total_ben, v_sec_total_stamp, v_sec_total_pay);
+            render_section_pages (sec.SEC_NAME, v_emps);
         END LOOP;
     ELSE
         -- Renders FINAL (official final submitted) or TEMP (test calculations) using Option 2 amounts
@@ -320,13 +443,9 @@ BEGIN
              ORDER BY NVL (SEC_NAME, 'N/A')
         )
         LOOP
-            v_section_count   := v_section_count + 1;
-            v_sl              := 0;
-            v_sec_total_ben   := 0;
-            v_sec_total_stamp := 0;
-            v_sec_total_pay   := 0;
-
-            open_section_sheet (sec.SEC_NAME, v_section_count = 1);
+            v_section_count := v_section_count + 1;
+            v_emps.DELETE;
+            v_idx := 0;
 
             FOR emp IN (
                 SELECT EMP_CODE,
@@ -350,32 +469,26 @@ BEGIN
                  ORDER BY LAST_WORKING_DAY ASC, EMP_CODE ASC
             )
             LOOP
-                v_sl              := v_sl + 1;
-                v_sec_total_ben   := v_sec_total_ben + emp.OPT2_TOTAL_BENEFIT;
-                v_sec_total_stamp := v_sec_total_stamp + emp.OPT2_STAMP_AMT;
-                v_sec_total_pay   := v_sec_total_pay + emp.OPT2_PAYABLE_AMT;
-
-                print_row (
-                    v_sl,
-                    emp.EMP_CODE,
-                    emp.EMP_NAME,
-                    emp.DESIG_NAME,
-                    emp.JOINING_DATE,
-                    emp.LAST_WORKING_DAY,
-                    emp.SERVICE_MONTHS,
-                    emp.SERVICE_YEARS,
-                    emp.AGROSS,
-                    emp.ABASIC,
-                    emp.OPT2_TOTAL_BENEFIT,
-                    emp.OPT2_STAMP_AMT,
-                    emp.OPT2_PAYABLE_AMT);
+                v_idx                             := v_idx + 1;
+                v_emps (v_idx).EMP_CODE           := emp.EMP_CODE;
+                v_emps (v_idx).EMP_NAME           := emp.EMP_NAME;
+                v_emps (v_idx).DESIG_NAME         := emp.DESIG_NAME;
+                v_emps (v_idx).JOINING_DATE       := emp.JOINING_DATE;
+                v_emps (v_idx).LAST_WORKING_DAY   := emp.LAST_WORKING_DAY;
+                v_emps (v_idx).SERVICE_MONTHS     := emp.SERVICE_MONTHS;
+                v_emps (v_idx).SERVICE_YEARS      := emp.SERVICE_YEARS;
+                v_emps (v_idx).AGROSS             := emp.AGROSS;
+                v_emps (v_idx).ABASIC             := emp.ABASIC;
+                v_emps (v_idx).OPT2_TOTAL_BENEFIT := emp.OPT2_TOTAL_BENEFIT;
+                v_emps (v_idx).OPT2_STAMP_AMT     := emp.OPT2_STAMP_AMT;
+                v_emps (v_idx).OPT2_PAYABLE_AMT   := emp.OPT2_PAYABLE_AMT;
             END LOOP;
 
-            close_section_sheet (v_sec_total_ben, v_sec_total_stamp, v_sec_total_pay);
+            render_section_pages (sec.SEC_NAME, v_emps);
         END LOOP;
     END IF;
 
-    IF v_section_count = 0
+    IF v_global_page_cnt = 0
     THEN
         htp.p ('<div class="sb-empty">No service benefit records found for the selected date range and filters.</div>');
     END IF;
